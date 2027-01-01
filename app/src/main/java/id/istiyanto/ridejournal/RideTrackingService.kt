@@ -175,4 +175,4 @@ class RideTrackingService : Service(), LocationListener {
     }
 }
 
-private fun Double.format(digits: Int) = "%." + digits + "f".format(this)
+private fun Double.format(digits: Int) = String.format(java.util.Locale.US, "%." + digits + "f", this)
