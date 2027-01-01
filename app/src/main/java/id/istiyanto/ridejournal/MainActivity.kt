@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import android.widget.ImageView
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -105,6 +107,20 @@ private fun RideJournalApp(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var selectedRide by remember { mutableStateOf<RideRecord?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) try {
+            context.contentResolver.openOutputStream(uri)?.use { RideBackup.write(context, it) }
+            Toast.makeText(context, "Backup berhasil disimpan.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(context, "Backup gagal: " + e.message, Toast.LENGTH_LONG).show() }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            val count = context.contentResolver.openInputStream(uri)?.use { RideBackup.restore(context, it) } ?: 0
+            Toast.makeText(context, "Restore berhasil: " + count + " perjalanan dipulihkan.", Toast.LENGTH_LONG).show()
+            refresh()
+        } catch (e: Exception) { Toast.makeText(context, "File backup tidak valid: " + e.message, Toast.LENGTH_LONG).show() }
+    }
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Green, background = Canvas, surface = Color.White)) {
         Scaffold(containerColor = Canvas, bottomBar = {
             NavigationBar(containerColor = Color.White) {
@@ -123,7 +139,7 @@ private fun RideJournalApp(
                     1 -> MapScreen(Modifier.padding(padding), history, active)
                     2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
-                    else -> ProfileScreen(Modifier.padding(padding), history)
+                    else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) })
                 }
             }
         }
