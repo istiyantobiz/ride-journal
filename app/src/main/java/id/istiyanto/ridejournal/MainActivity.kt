@@ -143,3 +143,12 @@ private fun RideScreen(modifier: Modifier, active: Boolean, distance: Double, on
         Spacer(Modifier.height(24.dp))
     }
 }
+
+@Composable
+private fun Metric(label: String, value: String) {
+    Column {
+        Text(label, color = Color.LightGray, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
+        Spacer(Modifier.height(5.dp))
+        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
