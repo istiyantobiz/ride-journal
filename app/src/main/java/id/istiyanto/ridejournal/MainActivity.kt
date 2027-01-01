@@ -143,7 +143,7 @@ private fun RideJournalApp(
             } else {
                 when (tab) {
                     0 -> HomeScreen(Modifier.padding(padding), history, active, distance, onStart, { tab = 2 }, { selectedRide = it })
-                    1 -> MapScreen(Modifier.padding(padding), history, active)
+                    1 -> MapScreen(Modifier.padding(padding), history, active, refresh)
                     2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
                     else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) })
@@ -269,9 +269,20 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean) {
+private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean, refresh: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val ridesWithRoute = remember(history) { history.filter { it.points.size >= 2 } }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val imported = context.contentResolver.openInputStream(uri)?.use { GpxImporter.import(context, it) } ?: false
+                Toast.makeText(context, if (imported) "Rute GPX berhasil diimpor." else "File GPX tidak memiliki cukup titik rute.", Toast.LENGTH_LONG).show()
+                if (imported) refresh()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Gagal membaca GPX: " + e.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var selectedId by remember(ridesWithRoute) { mutableStateOf(ridesWithRoute.firstOrNull()?.id) }
     val ride = ridesWithRoute.firstOrNull { it.id == selectedId } ?: ridesWithRoute.firstOrNull()
     val gpxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
@@ -284,7 +295,10 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
         }
     }
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("PETA PERJALANAN", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("PETA PERJALANAN", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPOR GPX") }
+        }
         if (active) Text("GPS sedang merekam. Rute lengkap akan tersedia setelah perjalanan diselesaikan.", color = Color(0xFF36854A), fontSize = 12.sp)
         if (ride == null) {
             Box(Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(18.dp)).padding(20.dp), contentAlignment = Alignment.Center) {
