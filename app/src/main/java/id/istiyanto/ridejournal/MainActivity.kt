@@ -49,6 +49,7 @@ import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.Calendar
 
 private val Ink = Color(0xFF17231F)
 private val Green = Color(0xFFB8F36B)
@@ -431,23 +432,65 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
 
 @Composable
 private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBackup: () -> Unit, onRestore: () -> Unit) {
-    val distance = history.sumOf { it.distanceMeters } / 1000
-    val seconds = history.sumOf { it.durationSeconds }
+    val now = System.currentTimeMillis()
+    val monthStart = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+    val weekStart = Calendar.getInstance().apply {
+        timeInMillis = now
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        val day = get(Calendar.DAY_OF_WEEK)
+        add(Calendar.DAY_OF_YEAR, -((day + 5) % 7))
+    }.timeInMillis
+    val totalKm = history.sumOf { it.distanceMeters } / 1000
+    val totalSeconds = history.sumOf { it.durationSeconds }
+    val weekRides = history.filter { it.startedAt >= weekStart }
+    val monthRides = history.filter { it.startedAt >= monthStart }
     val longest = history.maxByOrNull { it.distanceMeters }
     val fastest = history.maxByOrNull { it.averageSpeedKmh }
     val longestRide = history.maxByOrNull { it.durationSeconds }
     val highest = history.maxOfOrNull { r -> r.points.maxOfOrNull { it.altitude } ?: 0.0 } ?: 0.0
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("STATISTIK & PERSONAL BEST", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        MetricCard("TOTAL RIDES", history.size.toString())
-        MetricCard("TOTAL DISTANCE", String.format(Locale.US, "%.2f km", distance))
-        MetricCard("TOTAL MOVING TIME", formatDuration(seconds))
-        MetricCard("AVERAGE RIDE", if (history.isEmpty()) "—" else String.format(Locale.US, "%.2f km", distance / history.size))
+    val activeDays = history.map { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(it.startedAt)) }.distinct().size
+    val achievements = listOf(
+        Triple("First Ride", "Selesaikan perjalanan pertama", history.isNotEmpty()),
+        Triple("10 KM Club", "Akumulasi jarak 10 km", totalKm >= 10),
+        Triple("Century Rider", "Akumulasi jarak 100 km", totalKm >= 100),
+        Triple("Five Active Days", "Bersepeda pada 5 hari berbeda", activeDays >= 5)
+    )
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("STATISTIK & PENCAPAIAN", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Ringkasan aktivitas bersepeda Anda.", color = Muted, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                MetricCard("TOTAL PERJALANAN", history.size.toString())
+                Spacer(Modifier.height(8.dp))
+                MetricCard("TOTAL JARAK", String.format(Locale.US, "%.1f km", totalKm))
+            }
+            Column(Modifier.weight(1f)) {
+                MetricCard("JARAK MINGGU INI", String.format(Locale.US, "%.1f km", weekRides.sumOf { it.distanceMeters } / 1000))
+                Spacer(Modifier.height(8.dp))
+                MetricCard("JARAK BULAN INI", String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000))
+            }
+        }
+        MetricCard("TOTAL WAKTU BERSEPEDA", formatDuration(totalSeconds))
+        Text("AKTIVITAS BULAN INI", color = Ink, fontWeight = FontWeight.Bold)
+        Text(monthRides.size.toString() + " perjalanan • " + String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000) + " • " + formatDuration(monthRides.sumOf { it.durationSeconds }), color = Muted, fontSize = 12.sp)
         Text("PERSONAL BEST", color = Ink, fontWeight = FontWeight.Bold)
         MetricCard("JARAK TERJAUH", longest?.let { String.format(Locale.US, "%.2f km", it.distanceMeters / 1000) } ?: "—")
         MetricCard("KECEPATAN RATA-RATA TERTINGGI", fastest?.let { String.format(Locale.US, "%.1f km/jam", it.averageSpeedKmh) } ?: "—")
         MetricCard("DURASI TERLAMA", longestRide?.let { formatDuration(it.durationSeconds) } ?: "—")
         MetricCard("ELEVASI TERTINGGI", if (highest > 0) String.format(Locale.US, "%.0f m", highest) else "—")
+        Text("ACHIEVEMENTS", color = Ink, fontWeight = FontWeight.Bold)
+        achievements.forEach { item ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(if (item.third) "🏅" else "🔒", fontSize = 23.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(item.first, color = Ink, fontWeight = FontWeight.Bold)
+                        Text(item.second, color = Muted, fontSize = 12.sp)
+                    }
+                    Text(if (item.third) "TERBUKA" else "BELUM", color = if (item.third) Color(0xFF25834B) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         Text("BACKUP & RESTORE", color = Ink, fontWeight = FontWeight.Bold)
         Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("BUAT BACKUP (.ZIP)") }
         OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE DARI FILE BACKUP") }
