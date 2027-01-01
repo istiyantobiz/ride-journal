@@ -308,16 +308,28 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
     val context = androidx.compose.ui.platform.LocalContext.current
     var selected by remember { mutableStateOf<RideRecord?>(null) }
     var note by remember(selected) { mutableStateOf(selected?.note ?: "") }
+    var photos by remember(selected) { mutableStateOf(selected?.photoPaths ?: emptyList()) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        val copied = uris.mapNotNull { uri ->
+            try {
+                val dir = File(context.filesDir, "ride_photos").apply { mkdirs() }
+                val target = File(dir, "ride_" + (selected?.id ?: System.currentTimeMillis()) + "_" + System.nanoTime() + ".jpg")
+                context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
+                target.absolutePath
+            } catch (_: Exception) { null }
+        }
+        photos = (photos + copied).distinct()
+    }
     Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("RIDE JOURNAL", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Tambahkan cerita, kesan, dan catatan untuk setiap perjalanan.", color = Muted)
+        Text("Tambahkan cerita, foto, dan kenangan perjalanan.", color = Muted)
         if (selected == null) {
             if (history.isEmpty()) Text("Jurnal akan muncul setelah perjalanan pertama selesai.", color = Muted)
             history.forEach { ride ->
                 Card(Modifier.fillMaxWidth().clickable { selected = ride }, colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(16.dp)) {
                         Text(dateLabel(ride.startedAt), fontWeight = FontWeight.Bold)
-                        Text(String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000), color = Muted)
+                        Text(String.format(Locale.US, "%.2f km • %d foto", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted)
                         Text(if (ride.note.isBlank()) "Ketuk untuk menulis jurnal…" else ride.note, color = Ink, maxLines = 2)
                     }
                 }
@@ -326,23 +338,46 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             TextButton(onClick = { selected = null }) { Text("← Kembali") }
             Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold)
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Catatan perjalanan") }, placeholder = { Text("Ceritakan pengalaman bersepeda…") })
-            Button(onClick = { RideStore.updateNote(context, selected!!.id, note); refresh(); selected = null },
-                modifier = Modifier.fillMaxWidth()) { Text("SIMPAN JURNAL") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Foto perjalanan (" + photos.size + ")", fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { photoPicker.launch("image/*") }) { Text("+ Tambah foto") }
+            }
+            Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                photos.take(5).forEach { path ->
+                    AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                        update = { it.setImageURI(android.net.Uri.fromFile(File(path))) },
+                        modifier = Modifier.size(78.dp))
+                }
+            }
+            Button(onClick = { RideStore.updateNote(context, selected!!.id, note); RideStore.updatePhotos(context, selected!!.id, photos); refresh(); selected = null },
+                modifier = Modifier.fillMaxWidth()) { Text("SIMPAN JURNAL & FOTO") }
         }
     }
 }
 
 @Composable
-private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>) {
+private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBackup: () -> Unit, onRestore: () -> Unit) {
     val distance = history.sumOf { it.distanceMeters } / 1000
     val seconds = history.sumOf { it.durationSeconds }
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("YOUR CYCLING PROFILE", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+    val longest = history.maxByOrNull { it.distanceMeters }
+    val fastest = history.maxByOrNull { it.averageSpeedKmh }
+    val longestRide = history.maxByOrNull { it.durationSeconds }
+    val highest = history.maxOfOrNull { r -> r.points.maxOfOrNull { it.altitude } ?: 0.0 } ?: 0.0
+    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("STATISTIK & PERSONAL BEST", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         MetricCard("TOTAL RIDES", history.size.toString())
         MetricCard("TOTAL DISTANCE", String.format(Locale.US, "%.2f km", distance))
         MetricCard("TOTAL MOVING TIME", formatDuration(seconds))
         MetricCard("AVERAGE RIDE", if (history.isEmpty()) "—" else String.format(Locale.US, "%.2f km", distance / history.size))
-        Text("Data disimpan secara lokal di perangkat ini.", color = Muted, fontSize = 12.sp)
+        Text("PERSONAL BEST", color = Ink, fontWeight = FontWeight.Bold)
+        MetricCard("JARAK TERJAUH", longest?.let { String.format(Locale.US, "%.2f km", it.distanceMeters / 1000) } ?: "—")
+        MetricCard("KECEPATAN RATA-RATA TERTINGGI", fastest?.let { String.format(Locale.US, "%.1f km/jam", it.averageSpeedKmh) } ?: "—")
+        MetricCard("DURASI TERLAMA", longestRide?.let { formatDuration(it.durationSeconds) } ?: "—")
+        MetricCard("ELEVASI TERTINGGI", if (highest > 0) String.format(Locale.US, "%.0f m", highest) else "—")
+        Text("BACKUP & RESTORE", color = Ink, fontWeight = FontWeight.Bold)
+        Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("BUAT BACKUP (.ZIP)") }
+        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE DARI FILE BACKUP") }
+        Text("Backup mencakup riwayat, titik GPS, catatan, dan foto jurnal.", color = Muted, fontSize = 12.sp)
     }
 }
 
