@@ -17,9 +17,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.viewinterop.AndroidView
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -263,7 +267,9 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
 @Composable
 private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val ride = history.firstOrNull()
+    val ridesWithRoute = remember(history) { history.filter { it.points.size >= 2 } }
+    var selectedId by remember(ridesWithRoute) { mutableStateOf(ridesWithRoute.firstOrNull()?.id) }
+    val ride = ridesWithRoute.firstOrNull { it.id == selectedId } ?: ridesWithRoute.firstOrNull()
     val gpxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri != null && ride != null) {
             val track = ride.points.joinToString("\n") { p ->
@@ -273,32 +279,55 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
         }
     }
-    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("ROUTE MAP", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        if (active) Text("GPS tracking sedang aktif. Rute tersimpan setelah perjalanan selesai.", color = Color(0xFF36854A), fontWeight = FontWeight.SemiBold)
-        if (ride == null || ride.points.isEmpty()) {
-            Box(Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                Text("Belum ada rute. Selesaikan perjalanan GPS pertama untuk melihat peta.", color = Muted)
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("PETA PERJALANAN", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        if (active) Text("GPS sedang merekam. Rute lengkap akan tersedia setelah perjalanan diselesaikan.", color = Color(0xFF36854A), fontSize = 12.sp)
+        if (ride == null) {
+            Box(Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(18.dp)).padding(20.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Map, null, tint = Green, modifier = Modifier.size(42.dp))
+                    Text("Belum ada rute GPS tersimpan", color = Ink, fontWeight = FontWeight.Bold)
+                    Text("Mulai perjalanan dengan izin lokasi aktif. Setelah selesai, rute akan muncul di sini.", color = Muted, fontSize = 13.sp)
+                }
             }
         } else {
+            if (ridesWithRoute.size > 1) {
+                var expanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                    OutlinedTextField(value = dateLabel(ride.startedAt), onValueChange = {}, readOnly = true,
+                        label = { Text("Pilih perjalanan") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        ridesWithRoute.forEach { item ->
+                            DropdownMenuItem(text = { Text(dateLabel(item.startedAt)) },
+                                onClick = { selectedId = item.id; expanded = false })
+                        }
+                    }
+                }
+            } else Text(dateLabel(ride.startedAt), color = Muted, fontSize = 12.sp)
             val coords = ride.points.joinToString(",") { "[${it.lat},${it.lon}]" }
             val first = ride.points.first()
             val html = """
-                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
                 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-                <style>html,body,#map{height:100%;margin:0} .leaflet-control-attribution{font-size:9px}</style></head>
+                <style>html,body,#map{height:100%;width:100%;margin:0;background:#eef2ed}.leaflet-control-attribution{font-size:9px}</style></head>
                 <body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-                <script>const pts=[$coords];const map=L.map('map').setView([${first.lat},${first.lon}],15);
+                <script>const pts=[$coords];const map=L.map('map',{zoomControl:true}).setView([${first.lat},${first.lon}],15);
                 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-                const line=L.polyline(pts,{color:'#29965b',weight:5}).addTo(map);
-                L.marker(pts[0]).addTo(map).bindPopup('Start');L.marker(pts[pts.length-1]).addTo(map).bindPopup('Finish');map.fitBounds(line.getBounds(),{padding:[20,20]});</script></body></html>
+                const line=L.polyline(pts,{color:'#16834a',weight:5,opacity:.95}).addTo(map);
+                L.marker(pts[0]).addTo(map).bindPopup('Mulai');L.marker(pts[pts.length-1]).addTo(map).bindPopup('Selesai');
+                map.fitBounds(line.getBounds(),{padding:[24,24]});setTimeout(()=>map.invalidateSize(),350);</script></body></html>
             """.trimIndent()
-            AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; loadDataWithBaseURL("https://unpkg.com", html, "text/html", "UTF-8", null) } },
-                modifier = Modifier.fillMaxWidth().weight(1f))
-            Text(String.format(Locale.US, "%.2f km • %d titik GPS", ride.distanceMeters / 1000, ride.points.size), color = Muted)
-            Button(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) {
-                Text("EKSPOR RUTE GPX")
-            }
+            AndroidView(factory = { ctx -> WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.rgb(238, 242, 237))
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.loadsImagesAutomatically = true
+                webViewClient = WebViewClient()
+                loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)
+            } }, modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp)))
+            Text(String.format(Locale.US, "%.2f km • %d titik GPS", ride.distanceMeters / 1000, ride.points.size), color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EKSPOR RUTE GPX") }
         }
     }
 }
