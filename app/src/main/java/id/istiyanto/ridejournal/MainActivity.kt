@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -349,37 +352,59 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
         }
         photos = (photos + copied).distinct()
     }
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("RIDE JOURNAL", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Tambahkan cerita, foto, dan kenangan perjalanan.", color = Muted)
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("JURNAL PERJALANAN", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Simpan cerita dan foto dari setiap perjalanan.", color = Muted, fontSize = 13.sp)
         if (selected == null) {
             if (history.isEmpty()) Text("Jurnal akan muncul setelah perjalanan pertama selesai.", color = Muted)
             history.forEach { ride ->
                 Card(Modifier.fillMaxWidth().clickable { selected = ride }, colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(dateLabel(ride.startedAt), fontWeight = FontWeight.Bold)
-                        Text(String.format(Locale.US, "%.2f km • %d foto", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted)
-                        Text(if (ride.note.isBlank()) "Ketuk untuk menulis jurnal…" else ride.note, color = Ink, maxLines = 2)
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(dateLabel(ride.startedAt), fontWeight = FontWeight.Bold, color = Ink)
+                        Text(String.format(Locale.US, "%.2f km • %d foto", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted, fontSize = 12.sp)
+                        if (ride.photoPaths.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ride.photoPaths.take(6).forEach { path ->
+                                    AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                                        update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
+                                        modifier = Modifier.size(88.dp))
+                                }
+                            }
+                        }
+                        Text(if (ride.note.isBlank()) "Ketuk untuk menambahkan cerita…" else ride.note, color = Ink, maxLines = 2, fontSize = 13.sp)
                     }
                 }
             }
         } else {
-            TextButton(onClick = { selected = null }) { Text("← Kembali") }
-            Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold)
-            OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Catatan perjalanan") }, placeholder = { Text("Ceritakan pengalaman bersepeda…") })
+            TextButton(onClick = { selected = null }) { Text("← Kembali ke jurnal") }
+            Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Ink)
+            OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
+                label = { Text("Cerita perjalanan") }, placeholder = { Text("Ceritakan rute, suasana, teman gowes, atau pengalaman menarik…") })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Foto perjalanan (" + photos.size + ")", fontWeight = FontWeight.SemiBold)
+                Text("FOTO PERJALANAN (${photos.size})", fontWeight = FontWeight.Bold, color = Ink, fontSize = 12.sp)
                 TextButton(onClick = { photoPicker.launch("image/*") }) { Text("+ Tambah foto") }
             }
-            Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                photos.take(5).forEach { path ->
-                    AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-                        update = { it.setImageURI(android.net.Uri.fromFile(File(path))) },
-                        modifier = Modifier.size(78.dp))
+            if (photos.isEmpty()) {
+                Box(Modifier.fillMaxWidth().height(100.dp).background(Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Text("Belum ada foto. Pilih foto dari galeri.", color = Muted, fontSize = 12.sp)
+                }
+            } else {
+                photos.forEachIndexed { index, path ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                            update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
+                            modifier = Modifier.size(104.dp))
+                        Text("Foto ${index + 1}", color = Muted, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) { Text("Hapus", color = Color(0xFFB3261E)) }
+                    }
                 }
             }
-            Button(onClick = { RideStore.updateNote(context, selected!!.id, note); RideStore.updatePhotos(context, selected!!.id, photos); refresh(); selected = null },
-                modifier = Modifier.fillMaxWidth()) { Text("SIMPAN JURNAL & FOTO") }
+            Button(onClick = {
+                RideStore.updateNote(context, selected!!.id, note)
+                RideStore.updatePhotos(context, selected!!.id, photos)
+                refresh()
+                selected = null
+            }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SIMPAN JURNAL & FOTO") }
         }
     }
 }
