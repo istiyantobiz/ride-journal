@@ -72,7 +72,13 @@ object RideStore {
                 RidePoint(p.optDouble("lat"), p.optDouble("lon"), p.optLong("time"), p.optDouble("altitude"))
             }
             val photos = o.optJSONArray("photos") ?: JSONArray()
-            val photoPaths = (0 until photos.length()).mapNotNull { photos.optString(it).takeIf(String::isNotBlank) }
+            val photoPaths = (0 until photos.length()).mapNotNull { index ->
+                val oldPath = photos.optString(index)
+                if (oldPath.isBlank()) null else {
+                    val local = File(File(context.filesDir, "ride_photos"), File(oldPath).name)
+                    if (local.isFile) local.absolutePath else oldPath
+                }
+            }
             RideRecord(o.optLong("id"), o.optLong("startedAt"), o.optLong("duration"), o.optDouble("distance"),
                 o.optDouble("averageSpeed"), points, o.optString("note"), photoPaths)
         }
