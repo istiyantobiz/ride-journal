@@ -196,9 +196,9 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
     val gpxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri != null && ride != null) {
             val track = ride.points.joinToString("\n") { p ->
-                "<trkpt lat=\"\u0024{p.lat}\" lon=\"\u0024{p.lon}\"><ele>\u0024{p.altitude}</ele><time>\u0024{java.time.Instant.ofEpochMilli(p.time)}</time></trkpt>"
+                "<trkpt lat=\"${p.lat}\" lon=\"${p.lon}\"><ele>${p.altitude}</ele><time>${java.time.Instant.ofEpochMilli(p.time)}</time></trkpt>"
             }
-            val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ride Journal\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Ride Journal</name><trkseg>\u0024track</trkseg></trk></gpx>"
+            val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ride Journal\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Ride Journal</name><trkseg>$track</trkseg></trk></gpx>"
             context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
         }
     }
@@ -210,14 +210,14 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
                 Text("Belum ada rute. Selesaikan perjalanan GPS pertama untuk melihat peta.", color = Muted)
             }
         } else {
-            val coords = ride.points.joinToString(",") { "[\u0024{it.lat},\u0024{it.lon}]" }
+            val coords = ride.points.joinToString(",") { "[${it.lat},${it.lon}]" }
             val first = ride.points.first()
             val html = """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
                 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
                 <style>html,body,#map{height:100%;margin:0} .leaflet-control-attribution{font-size:9px}</style></head>
                 <body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-                <script>const pts=[\u0024coords];const map=L.map('map').setView([\u0024{first.lat},\u0024{first.lon}],15);
+                <script>const pts=[$coords];const map=L.map('map').setView([${first.lat},${first.lon}],15);
                 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
                 const line=L.polyline(pts,{color:'#29965b',weight:5}).addTo(map);
                 L.marker(pts[0]).addTo(map).bindPopup('Start');L.marker(pts[pts.length-1]).addTo(map).bindPopup('Finish');map.fitBounds(line.getBounds(),{padding:[20,20]});</script></body></html>
@@ -225,7 +225,7 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; loadDataWithBaseURL("https://unpkg.com", html, "text/html", "UTF-8", null) } },
                 modifier = Modifier.fillMaxWidth().weight(1f))
             Text(String.format(Locale.US, "%.2f km • %d titik GPS", ride.distanceMeters / 1000, ride.points.size), color = Muted)
-            Button(onClick = { gpxLauncher.launch("ride-journal-\u0024{ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) {
                 Text("EKSPOR RUTE GPX")
             }
         }
