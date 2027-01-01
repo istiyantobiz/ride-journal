@@ -9,7 +9,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import android.widget.ImageView
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -232,9 +236,9 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, "My Ride • Ride Journal")
                 putExtra(Intent.EXTRA_TEXT, shareText)
-            }, "Bagikan perjalanan"))
+            }, "Share your ride"))
         }, modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink)) {
-            Text("BAGIKAN PERJALANAN", fontWeight = FontWeight.Bold)
+            Text("SHARE RIDE", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -298,7 +302,7 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("PETA PERJALANAN", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPOR GPX") }
+            TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPORT GPX") }
         }
         if (active) Text("GPS sedang merekam. Rute lengkap akan tersedia setelah perjalanan diselesaikan.", color = Color(0xFF36854A), fontSize = 12.sp)
         if (ride == null) {
@@ -314,7 +318,7 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
                 var expanded by remember { mutableStateOf(false) }
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                     OutlinedTextField(value = dateLabel(ride.startedAt), onValueChange = {}, readOnly = true,
-                        label = { Text("Pilih perjalanan") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        label = { Text("Select a ride") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth())
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         ridesWithRoute.forEach { item ->
@@ -346,7 +350,7 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
                 loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)
             } }, modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp)))
             Text(String.format(Locale.US, "%.2f km • %d titik GPS", ride.distanceMeters / 1000, ride.points.size), color = Muted, fontSize = 12.sp)
-            OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EKSPOR RUTE GPX") }
+            OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EXPORT GPX ROUTE") }
         }
     }
 }
@@ -372,7 +376,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
         photos = (photos + copied).distinct()
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("JURNAL PERJALANAN", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("RIDE JOURNAL", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text("Simpan cerita dan foto dari setiap perjalanan.", color = Muted, fontSize = 13.sp)
         if (selected == null) {
             if (history.isEmpty()) Text("Jurnal akan muncul setelah perjalanan pertama selesai.", color = Muted)
@@ -386,7 +390,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                                 ride.photoPaths.take(6).forEach { path ->
                                     AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
                                         update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
-                                        modifier = Modifier.size(88.dp))
+                                        modifier = Modifier.size(116.dp).clip(RoundedCornerShape(14.dp)))
                                 }
                             }
                         }
@@ -397,13 +401,13 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
         } else {
             TextButton(onClick = { selected = null }) { Text("← Kembali ke jurnal") }
             Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Ink)
-            OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Judul perjalanan") }, placeholder = { Text("Contoh: Gowes pagi ke Tebing Breksi") })
-            OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Lokasi / tujuan") }, placeholder = { Text("Contoh: Sleman, Yogyakarta") })
+            OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ride title") }, placeholder = { Text("Contoh: Gowes pagi ke Tebing Breksi") })
+            OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Location / destination") }, placeholder = { Text("Contoh: Sleman, Yogyakarta") })
             OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tag (pisahkan dengan koma)") }, placeholder = { Text("solo, komunitas, touring") })
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
-                label = { Text("Cerita perjalanan") }, placeholder = { Text("Ceritakan rute, suasana, teman gowes, atau pengalaman menarik…") })
+                label = { Text("Your ride story") }, placeholder = { Text("Ceritakan rute, suasana, teman gowes, atau pengalaman menarik…") })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("FOTO PERJALANAN (${photos.size})", fontWeight = FontWeight.Bold, color = Ink, fontSize = 12.sp)
+                Text("RIDE PHOTOS (${photos.size})", fontWeight = FontWeight.Bold, color = Ink, fontSize = 12.sp)
                 TextButton(onClick = { photoPicker.launch("image/*") }) { Text("+ Tambah foto") }
             }
             if (photos.isEmpty()) {
@@ -415,7 +419,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
                             update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
-                            modifier = Modifier.size(104.dp))
+                            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp)))
                         Text("Foto ${index + 1}", color = Muted, modifier = Modifier.weight(1f))
                         TextButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) { Text("Hapus", color = Color(0xFFB3261E)) }
                     }
@@ -425,7 +429,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 RideStore.updateJournal(context, selected!!.id, title, place, note, tagsText.split(","), photos)
                 refresh()
                 selected = null
-            }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SIMPAN JURNAL & FOTO") }
+            }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SAVE JOURNAL") }
         }
     }
 }
@@ -467,8 +471,8 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
     val kmSinceService = (totalKm - lastService).coerceAtLeast(0.0)
     val remainingService = intervalKm - kmSinceService
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("STATISTIK & PENCAPAIAN", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Ringkasan aktivitas bersepeda Anda.", color = Muted, fontSize = 13.sp)
+        Text("STATS & ACHIEVEMENTS", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Your cycling activity at a glance.", color = Muted, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 MetricCard("TOTAL PERJALANAN", history.size.toString())
@@ -523,8 +527,8 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
             }
         }
         Text("BACKUP & RESTORE", color = Ink, fontWeight = FontWeight.Bold)
-        Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("BUAT BACKUP (.ZIP)") }
-        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE DARI FILE BACKUP") }
+        Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("CREATE BACKUP (.ZIP)") }
+        OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE FROM BACKUP") }
         Text("Backup mencakup riwayat, titik GPS, catatan, dan foto jurnal.", color = Muted, fontSize = 12.sp)
     }
 }
