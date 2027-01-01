@@ -115,19 +115,23 @@ private fun RideJournalApp(
                 }
             }
         }) { padding ->
-            when (tab) {
-                0 -> HomeScreen(Modifier.padding(padding), history, active, distance, onStart) { tab = 2 }
-                1 -> MapScreen(Modifier.padding(padding), history, active)
-                2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, onStart, onPause, onResume, onStop)
-                3 -> JournalScreen(Modifier.padding(padding), history, refresh)
-                else -> ProfileScreen(Modifier.padding(padding), history)
+            if (selectedRide != null) {
+                RideDetailScreen(Modifier.padding(padding), selectedRide!!, onBack = { selectedRide = null })
+            } else {
+                when (tab) {
+                    0 -> HomeScreen(Modifier.padding(padding), history, active, distance, onStart, { tab = 2 }, { selectedRide = it })
+                    1 -> MapScreen(Modifier.padding(padding), history, active)
+                    2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, onStart, onPause, onResume, onStop)
+                    3 -> JournalScreen(Modifier.padding(padding), history, refresh)
+                    else -> ProfileScreen(Modifier.padding(padding), history)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean, distance: Double, onStart: () -> Unit, openRide: () -> Unit) {
+private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean, distance: Double, onStart: () -> Unit, openRide: () -> Unit, onRideClick: (RideRecord) -> Unit) {
     val totalKm = history.sumOf { it.distanceMeters } / 1000.0
     Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -156,7 +160,58 @@ private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Bo
         }
         Text("RECENT RIDES", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
         if (history.isEmpty()) Text("Belum ada perjalanan tersimpan.", color = Muted)
-        else history.take(3).forEach { RideRow(it) {} }
+        else history.take(3).forEach { RideRow(it) { onRideClick(it) } }
+    }
+}
+
+
+@Composable
+private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val gpxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
+        if (uri != null) {
+            val track = ride.points.joinToString("\n") { p ->
+                "<trkpt lat=\"\u0024{p.lat}\" lon=\"\u0024{p.lon}\"><ele>\u0024{p.altitude}</ele><time>\u0024{java.time.Instant.ofEpochMilli(p.time)}</time></trkpt>"
+            }
+            val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ride Journal\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Ride Journal</name><trkseg>\u0024track</trkseg></trk></gpx>"
+            context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
+        }
+    }
+    val shareText = "Ride Journal • \u0024{dateLabel(ride.startedAt)}\nJarak: \u0024{String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000)}\nDurasi: \u0024{formatDuration(ride.durationSeconds)}\nKecepatan rata-rata: \u0024{String.format(Locale.US, "%.1f km/jam", ride.averageSpeedKmh)}\nTitik GPS: \u0024{ride.points.size}\n\nDicatat dengan Ride Journal."
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TextButton(onClick = onBack) { Text("← Kembali ke riwayat") }
+        Text("RIDE DETAILS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text(dateLabel(ride.startedAt), color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = Ink), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(22.dp)) {
+                Text("TOTAL DISTANCE", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000), color = Green, fontSize = 42.sp, fontWeight = FontWeight.Bold)
+                Text("Perjalanan tersimpan", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("DURATION", formatDuration(ride.durationSeconds))
+            MetricCard("AVG. SPEED", String.format(Locale.US, "%.1f km/h", ride.averageSpeedKmh))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("GPS POINTS", ride.points.size.toString())
+            MetricCard("START TIME", SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(ride.startedAt)))
+        }
+        Text("RUTE GPS", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (ride.points.isEmpty()) "Tidak ada titik GPS pada perjalanan ini." else "\u0024{ride.points.size} titik lokasi tersimpan dan dapat diekspor sebagai GPX.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.weight(1f))
+        OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-\u0024{ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text("EKSPOR FILE GPX")
+        }
+        Button(onClick = {
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "My Ride • Ride Journal")
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }, "Bagikan perjalanan"))
+        }, modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink)) {
+            Text("BAGIKAN PERJALANAN", fontWeight = FontWeight.Bold)
+        }
     }
 }
 
