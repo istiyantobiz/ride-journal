@@ -5,66 +5,135 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import kotlin.math.roundToInt
 
 class RideTrackingService : Service(), LocationListener {
     private lateinit var locationManager: LocationManager
     private var lastLocation: Location? = null
+    private var points = mutableListOf<RidePoint>()
     private var distanceMeters = 0.0
     private var startedAt = 0L
+    private var accumulatedSeconds = 0L
+    private var segmentStartedAt = 0L
+    private var paused = false
 
-    override fun onCreate() { super.onCreate(); locationManager = getSystemService(LOCATION_SERVICE) as LocationManager; createChannel() }
+    override fun onCreate() {
+        super.onCreate()
+        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        createChannel()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { finishRide(); return START_NOT_STICKY }
-        startRide()
+        when (intent?.action) {
+            ACTION_STOP -> finishRide()
+            ACTION_PAUSE -> pauseRide()
+            ACTION_RESUME -> resumeRide()
+            else -> startRide()
+        }
         return START_STICKY
     }
 
     private fun startRide() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (startedAt == 0L) {
-            startedAt = prefs.getLong(KEY_STARTED, 0L).takeIf { prefs.getBoolean(KEY_ACTIVE, false) } ?: System.currentTimeMillis()
-            distanceMeters = prefs.getFloat(KEY_DISTANCE, 0f).toDouble()
-            prefs.edit().putBoolean(KEY_ACTIVE, true).putLong(KEY_STARTED, startedAt).apply()
+            startedAt = System.currentTimeMillis()
+            distanceMeters = 0.0
+            accumulatedSeconds = 0L
+            points.clear()
+            lastLocation = null
+            prefs.edit().putBoolean(KEY_ACTIVE, true).putBoolean(KEY_PAUSED, false)
+                .putLong(KEY_STARTED, startedAt).putFloat(KEY_DISTANCE, 0f).apply()
         }
-        startForeground(NOTIFICATION_ID, notification("Recording your ride"))
+        paused = false
+        segmentStartedAt = System.currentTimeMillis()
+        startForeground(NOTIFICATION_ID, notification("Menyiapkan GPS…"))
+        requestLocations()
+        broadcastUpdate()
+    }
+
+    private fun requestLocations() {
         try {
-            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) { stopSelf(); return }
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 4000L, 3f, this)
-            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 6000L, 5f, this)
-        } catch (_: Exception) { stopSelf() }
+            val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val coarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!fine && !coarse) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
+            if (fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER))
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 2f, this)
+            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 5f, this)
+        } catch (_: SecurityException) { pauseRide() }
+    }
+
+    private fun pauseRide() {
+        if (startedAt == 0L || paused) return
+        accumulatedSeconds += ((System.currentTimeMillis() - segmentStartedAt) / 1000L).coerceAtLeast(0)
+        paused = true
+        try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, true).apply()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification("Perjalanan dijeda"))
+        broadcastUpdate()
+    }
+
+    private fun resumeRide() {
+        if (startedAt == 0L) { startRide(); return }
+        if (!paused) return
+        paused = false
+        segmentStartedAt = System.currentTimeMillis()
+        lastLocation = null
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, false).apply()
+        requestLocations()
+        broadcastUpdate()
     }
 
     override fun onLocationChanged(location: Location) {
-        if (location.hasAccuracy() && location.accuracy > 35f) return
-        lastLocation?.let { previous ->
+        if (paused || (location.hasAccuracy() && location.accuracy > 35f)) return
+        val previous = lastLocation
+        if (previous != null) {
             val delta = previous.distanceTo(location).toDouble()
-            if (delta in 3.0..100.0) distanceMeters += delta
+            val elapsed = (location.time - previous.time).coerceAtLeast(1L) / 1000.0
+            val speed = if (elapsed > 0) delta / elapsed else 0.0
+            if (delta in 2.0..150.0 && speed <= 15.0) distanceMeters += delta else if (delta > 150.0 || speed > 15.0) {
+                lastLocation = location
+                return
+            }
         }
         lastLocation = location
+        points.add(RidePoint(location.latitude, location.longitude, location.time, if (location.hasAltitude()) location.altitude else 0.0))
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat(KEY_DISTANCE, distanceMeters.toFloat()).apply()
-        sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName).putExtra(KEY_DISTANCE, distanceMeters))
+        broadcastUpdate()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID,
-            notification("Distance: ${(distanceMeters / 10.0).roundToInt() / 100.0} km"))
+            notification("Jarak " + (distanceMeters / 1000.0).format(2) + " km"))
+    }
+
+    private fun broadcastUpdate() {
+        val elapsed = accumulatedSeconds + if (!paused && segmentStartedAt > 0) ((System.currentTimeMillis() - segmentStartedAt) / 1000L) else 0L
+        sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName)
+            .putExtra(KEY_DISTANCE, distanceMeters).putExtra(KEY_DURATION, elapsed)
+            .putExtra(KEY_PAUSED, paused).putExtra(KEY_POINT_COUNT, points.size))
     }
 
     private fun finishRide() {
+        if (startedAt == 0L) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
+        if (!paused) accumulatedSeconds += ((System.currentTimeMillis() - segmentStartedAt) / 1000L).coerceAtLeast(0)
         try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        val avg = if (accumulatedSeconds > 0) (distanceMeters / 1000.0) / (accumulatedSeconds / 3600.0) else 0.0
+        if (points.isNotEmpty() && distanceMeters > 0) {
+            RideStore.save(this, RideRecord(startedAt, startedAt, accumulatedSeconds, distanceMeters, avg, points.toList()))
+        }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_ACTIVE, false).putFloat(KEY_DISTANCE, distanceMeters.toFloat())
-            .putLong(KEY_LAST_DURATION, if (startedAt > 0) (System.currentTimeMillis() - startedAt) / 1000 else 0)
+        prefs.edit().putBoolean(KEY_ACTIVE, false).putBoolean(KEY_PAUSED, false)
+            .putFloat(KEY_DISTANCE, distanceMeters.toFloat()).putLong(KEY_LAST_DURATION, accumulatedSeconds)
             .putLong(KEY_LAST_RIDE_AT, System.currentTimeMillis())
-            .putInt(KEY_RIDE_COUNT, prefs.getInt(KEY_RIDE_COUNT, 0) + 1).apply()
+            .putInt(KEY_RIDE_COUNT, prefs.getInt(KEY_RIDE_COUNT, 0) + if (points.isNotEmpty() && distanceMeters > 0) 1 else 0).apply()
         sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName).putExtra(KEY_FINISHED, true))
-        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        startedAt = 0L
+        stopSelf()
     }
 
     private fun notification(message: String): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -77,22 +146,33 @@ class RideTrackingService : Service(), LocationListener {
                 NotificationChannel(CHANNEL_ID, "Ride tracking", NotificationManager.IMPORTANCE_LOW))
         }
     }
-    override fun onDestroy() { try { locationManager.removeUpdates(this) } catch (_: Exception) {}; super.onDestroy() }
+
+    override fun onDestroy() {
+        try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        super.onDestroy()
+    }
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
         const val ACTION_START = "id.istiyanto.ridejournal.START"
         const val ACTION_STOP = "id.istiyanto.ridejournal.STOP"
+        const val ACTION_PAUSE = "id.istiyanto.ridejournal.PAUSE"
+        const val ACTION_RESUME = "id.istiyanto.ridejournal.RESUME"
         const val ACTION_UPDATE = "id.istiyanto.ridejournal.UPDATE"
         const val PREFS = "ride_journal"
         const val KEY_ACTIVE = "active"
+        const val KEY_PAUSED = "paused"
         const val KEY_STARTED = "started"
         const val KEY_DISTANCE = "distance"
+        const val KEY_DURATION = "duration"
         const val KEY_LAST_DURATION = "last_duration"
         const val KEY_LAST_RIDE_AT = "last_ride_at"
         const val KEY_RIDE_COUNT = "ride_count"
+        const val KEY_POINT_COUNT = "point_count"
         const val KEY_FINISHED = "finished"
         const val CHANNEL_ID = "ride_tracking"
         const val NOTIFICATION_ID = 101
     }
 }
+
+private fun Double.format(digits: Int) = "%." + digits + "f".format(this)
