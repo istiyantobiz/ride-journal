@@ -8,11 +8,15 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,6 +24,7 @@ import androidx.compose.material.icons.filled.BikeScooter
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Ink = Color(0xFF17231F)
 private val Green = Color(0xFFB8F36B)
@@ -37,11 +45,21 @@ private val Canvas = Color(0xFFF5F7F3)
 
 class MainActivity : ComponentActivity() {
     private var revision by mutableIntStateOf(0)
+    private var liveDistance by mutableDoubleStateOf(0.0)
+    private var liveDuration by mutableLongStateOf(0L)
+    private var livePaused by mutableStateOf(false)
+
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) beginRide()
+        else Toast.makeText(this, "Izin lokasi diperlukan untuk merekam perjalanan.", Toast.LENGTH_LONG).show()
     }
     private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) { revision++ }
+        override fun onReceive(context: Context?, intent: Intent?) {
+            liveDistance = intent?.getDoubleExtra(RideTrackingService.KEY_DISTANCE, liveDistance) ?: liveDistance
+            liveDuration = intent?.getLongExtra(RideTrackingService.KEY_DURATION, liveDuration) ?: liveDuration
+            livePaused = intent?.getBooleanExtra(RideTrackingService.KEY_PAUSED, livePaused) ?: livePaused
+            revision++
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,12 +68,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val prefs = getSharedPreferences(RideTrackingService.PREFS, MODE_PRIVATE)
             val active = remember(revision) { prefs.getBoolean(RideTrackingService.KEY_ACTIVE, false) }
-            val distance = remember(revision) { prefs.getFloat(RideTrackingService.KEY_DISTANCE, 0f).toDouble() / 1000.0 }
-            val rides = remember(revision) { prefs.getInt(RideTrackingService.KEY_RIDE_COUNT, 0) }
-            RideJournalApp(active, distance, rides, ::askLocation, ::endRide)
+            val paused = remember(revision) { prefs.getBoolean(RideTrackingService.KEY_PAUSED, livePaused) }
+            val distance = remember(revision) { if (active) liveDistance else prefs.getFloat(RideTrackingService.KEY_DISTANCE, 0f).toDouble() }
+            val duration = remember(revision) { if (active) liveDuration else prefs.getLong(RideTrackingService.KEY_LAST_DURATION, 0L) }
+            val history = remember(revision) { RideStore.history(this) }
+            RideJournalApp(active, paused, distance, duration, history,
+                ::askLocation, ::pauseRide, ::resumeRide, ::endRide, ::refresh)
         }
     }
 
+    private fun refresh() { revision++ }
     private fun askLocation() {
         val needed = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -63,92 +85,193 @@ class MainActivity : ComponentActivity() {
         if (missing.isEmpty()) beginRide() else permissionLauncher.launch(missing.toTypedArray())
     }
     private fun beginRide() {
+        liveDistance = 0.0; liveDuration = 0L; livePaused = false
         ContextCompat.startForegroundService(this, Intent(this, RideTrackingService::class.java).setAction(RideTrackingService.ACTION_START))
         revision++
     }
-    private fun endRide() {
-        startService(Intent(this, RideTrackingService::class.java).setAction(RideTrackingService.ACTION_STOP))
-        revision++
-    }
+    private fun pauseRide() { startService(Intent(this, RideTrackingService::class.java).setAction(RideTrackingService.ACTION_PAUSE)) }
+    private fun resumeRide() { startService(Intent(this, RideTrackingService::class.java).setAction(RideTrackingService.ACTION_RESUME)) }
+    private fun endRide() { startService(Intent(this, RideTrackingService::class.java).setAction(RideTrackingService.ACTION_STOP)); revision++ }
     override fun onDestroy() { unregisterReceiver(receiver); super.onDestroy() }
 }
 
 @Composable
-private fun RideJournalApp(active: Boolean, distance: Double, rides: Int, onStart: () -> Unit, onStop: () -> Unit) {
+private fun RideJournalApp(
+    active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>,
+    onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit, refresh: () -> Unit
+) {
     var tab by remember { mutableIntStateOf(0) }
+    var selectedRide by remember { mutableStateOf<RideRecord?>(null) }
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Green, background = Canvas, surface = Color.White)) {
         Scaffold(containerColor = Canvas, bottomBar = {
             NavigationBar(containerColor = Color.White) {
                 val labels = listOf("Home", "Map", "Ride", "Journal", "Profile")
-                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.History, Icons.Default.Person)
+                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.Person)
                 labels.forEachIndexed { i, label ->
-                    NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 10.sp) })
+                    NavigationBarItem(selected = tab == i, onClick = { tab = i; selectedRide = null }, icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 10.sp) })
                 }
             }
         }) { padding ->
-            if (tab == 2) RideScreen(Modifier.padding(padding), active, distance, onStart, onStop)
-            else HomeScreen(Modifier.padding(padding), distance, rides, onStart)
+            when (tab) {
+                0 -> HomeScreen(Modifier.padding(padding), history, active, distance, onStart) { tab = 2 }
+                1 -> MapScreen(Modifier.padding(padding), history, active)
+                2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, onStart, onPause, onResume, onStop)
+                3 -> JournalScreen(Modifier.padding(padding), history, refresh)
+                else -> ProfileScreen(Modifier.padding(padding), history)
+            }
         }
     }
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, distance: Double, rides: Int, onStart: () -> Unit) {
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(19.dp)) {
+private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean, distance: Double, onStart: () -> Unit, openRide: () -> Unit) {
+    val totalKm = history.sumOf { it.distanceMeters } / 1000.0
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("RIDE JOURNAL", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text("Good morning, rider.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Good day, rider.", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             }
             Box(Modifier.size(44.dp).background(Green, CircleShape), Alignment.Center) { Icon(Icons.Default.BikeScooter, null, tint = Ink) }
         }
         Column(Modifier.fillMaxWidth().background(Ink, RoundedCornerShape(24.dp)).padding(22.dp)) {
-            Text("YOUR CYCLING SNAPSHOT", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(18.dp))
-            Text(String.format("%.2f", distance), color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-            Text("KM CURRENT / LAST RIDE", color = Green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(22.dp)); HorizontalDivider(color = Color.White.copy(alpha = .18f)); Spacer(Modifier.height(15.dp))
+            Text("TOTAL DISTANCE", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Text(String.format(Locale.US, "%.2f", totalKm), color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            Text("KM RECORDED", color = Green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(20.dp)); HorizontalDivider(color = Color.White.copy(alpha = .18f)); Spacer(Modifier.height(15.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Metric("TOTAL RIDES", rides.toString()); Metric("GPS TRACKING", "Ready"); Metric("STORAGE", "Local")
+                Metric("TOTAL RIDES", history.size.toString())
+                Metric("LAST RIDE", if (history.isEmpty()) "—" else String.format(Locale.US, "%.1f km", history.first().distanceMeters / 1000))
+                Metric("STATUS", if (active) "Active" else "Ready")
             }
         }
-        Text("Ready for your next ride?", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Record your route with your phone GPS. Your ride data stays on this device.", color = Muted, fontSize = 14.sp)
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Default.BikeScooter, null); Spacer(Modifier.width(10.dp)); Text("START A RIDE", fontWeight = FontWeight.Bold)
+        Text(if (active) "Your ride is in progress" else "Ready for your next ride?", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Catat rute GPS, simpan riwayat, dan tulis jurnal perjalanan langsung di perangkat.", color = Muted, fontSize = 14.sp)
+        Button(onClick = if (active) openRide else onStart, modifier = Modifier.fillMaxWidth().height(56.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) {
+            Icon(Icons.Default.BikeScooter, null); Spacer(Modifier.width(10.dp)); Text(if (active) "OPEN ACTIVE RIDE" else "START A RIDE", fontWeight = FontWeight.Bold)
         }
         Text("RECENT RIDES", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
-        Box(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(20.dp), contentAlignment = Alignment.Center) {
-            Text(if (rides == 0) "No rides yet. Your first adventure starts here." else "$rides ride(s) recorded on this device.", color = Muted, fontSize = 13.sp)
+        if (history.isEmpty()) Text("Belum ada perjalanan tersimpan.", color = Muted)
+        else history.take(3).forEach { RideRow(it) {} }
+    }
+}
+
+@Composable
+private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, distance: Double, duration: Long,
+                       onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit) {
+    Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("GPS RIDE TRACKER", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.height(35.dp))
+        Text(if (!active) "READY" else if (paused) "PAUSED" else "RECORDING",
+            color = if (active && !paused) Color(0xFF36854A) else Muted, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Text(String.format(Locale.US, "%.2f", distance / 1000), color = Ink, fontSize = 64.sp, fontWeight = FontWeight.Bold)
+        Text("KILOMETERS", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(28.dp))
+        Text(formatDuration(duration), color = Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+        Text("ELAPSED TIME", color = Muted, fontSize = 10.sp)
+        Spacer(Modifier.height(18.dp))
+        Text(if (!active) "Izinkan akses lokasi, lalu mulai bersepeda." else if (paused) "Pelacakan dijeda. Jarak tidak bertambah." else "GPS merekam lokasi di latar belakang.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.weight(1f))
+        if (!active) {
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) { Text("START RECORDING", fontWeight = FontWeight.Bold) }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = if (paused) onResume else onPause, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) { Text(if (paused) "RESUME" else "PAUSE") }
+                Button(onClick = onStop, modifier = Modifier.weight(1f).height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE85D5D)), shape = RoundedCornerShape(16.dp)) { Text("FINISH", color = Color.White) }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean) {
+    val ride = history.firstOrNull()
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("ROUTE MAP", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Peta rute tersimpan dan posisi GPS akan ditampilkan di modul peta berikutnya.", color = Muted)
+        if (active) Text("GPS tracking sedang aktif. Titik lokasi sedang direkam.", color = Color(0xFF36854A), fontWeight = FontWeight.SemiBold)
+        if (ride == null) Text("Belum ada rute. Selesaikan satu perjalanan untuk melihat data rutenya.", color = Muted)
+        else {
+            Text("Rute terakhir • " + ride.points.size + " titik GPS", fontWeight = FontWeight.Bold)
+            Text(String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000), color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            LazyColumn { items(ride.points.take(100)) { p -> Text(String.format(Locale.US, "%.5f, %.5f", p.lat, p.lon), modifier = Modifier.padding(vertical = 3.dp), color = Muted, fontSize = 12.sp) } }
         }
     }
 }
 
 @Composable
-private fun RideScreen(modifier: Modifier, active: Boolean, distance: Double, onStart: () -> Unit, onStop: () -> Unit) {
-    Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("NEW RIDE", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp)
-        Spacer(Modifier.height(44.dp))
-        Text(if (active) "RECORDING" else "READY", color = if (active) Color(0xFF36854A) else Muted, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(26.dp))
-        Text(String.format("%.2f", distance), color = Ink, fontSize = 64.sp, fontWeight = FontWeight.Bold)
-        Text("KILOMETERS", color = Muted, fontSize = 11.sp)
-        Spacer(Modifier.weight(1f))
-        Text(if (active) "GPS is tracking in the background." else "Allow location access to start GPS tracking.", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = if (active) onStop else onStart, modifier = Modifier.fillMaxWidth().height(58.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = if (active) Color(0xFFE85D5D) else Green, contentColor = if (active) Color.White else Ink), shape = RoundedCornerShape(18.dp)) {
-            Text(if (active) "FINISH RIDE" else "START RECORDING", fontWeight = FontWeight.Bold)
+private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh: () -> Unit) {
+    var selected by remember { mutableStateOf<RideRecord?>(null) }
+    var note by remember(selected) { mutableStateOf(selected?.note ?: "") }
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("RIDE JOURNAL", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Tambahkan cerita, kesan, dan catatan untuk setiap perjalanan.", color = Muted)
+        if (selected == null) {
+            if (history.isEmpty()) Text("Jurnal akan muncul setelah perjalanan pertama selesai.", color = Muted)
+            history.forEach { ride ->
+                Card(Modifier.fillMaxWidth().clickable { selected = ride }, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(dateLabel(ride.startedAt), fontWeight = FontWeight.Bold)
+                        Text(String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000), color = Muted)
+                        Text(if (ride.note.isBlank()) "Ketuk untuk menulis jurnal…" else ride.note, color = Ink, maxLines = 2)
+                    }
+                }
+            }
+        } else {
+            TextButton(onClick = { selected = null }) { Text("← Kembali") }
+            Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold)
+            OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Catatan perjalanan") }, placeholder = { Text("Ceritakan pengalaman bersepeda…") })
+            Button(onClick = { RideStore.updateNote(this@JournalScreenContext(), selected!!.id, note); refresh(); selected = null },
+                modifier = Modifier.fillMaxWidth()) { Text("SIMPAN JURNAL") }
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>) {
+    val distance = history.sumOf { it.distanceMeters } / 1000
+    val seconds = history.sumOf { it.durationSeconds }
+    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("YOUR CYCLING PROFILE", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        MetricCard("TOTAL RIDES", history.size.toString())
+        MetricCard("TOTAL DISTANCE", String.format(Locale.US, "%.2f km", distance))
+        MetricCard("TOTAL MOVING TIME", formatDuration(seconds))
+        MetricCard("AVERAGE RIDE", if (history.isEmpty()) "—" else String.format(Locale.US, "%.2f km", distance / history.size))
+        Text("Data disimpan secara lokal di perangkat ini.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MetricCard(label: String, value: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp)) { Text(label, color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(value, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
 @Composable
 private fun Metric(label: String, value: String) {
-    Column {
-        Text(label, color = Color.LightGray, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
-        Spacer(Modifier.height(5.dp))
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Column { Text(label, color = Color.LightGray, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp); Spacer(Modifier.height(5.dp)); Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun RideRow(ride: RideRecord, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Row(Modifier.padding(15.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column { Text(dateLabel(ride.startedAt), color = Ink, fontWeight = FontWeight.SemiBold); Text(formatDuration(ride.durationSeconds), color = Muted, fontSize = 12.sp) }
+            Text(String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000), color = Ink, fontWeight = FontWeight.Bold)
+        }
     }
 }
+
+private fun formatDuration(seconds: Long): String {
+    val h = seconds / 3600; val m = (seconds % 3600) / 60; val s = seconds % 60
+    return if (h > 0) String.format(Locale.US, "%02d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
+}
+private fun dateLabel(time: Long) = SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale("id", "ID")).format(Date(time))
+
+// The activity is supplied through CompositionLocal so journal notes are saved to the same local store.
+@Composable
+private fun JournalScreenContext(): Context = androidx.compose.ui.platform.LocalContext.current
