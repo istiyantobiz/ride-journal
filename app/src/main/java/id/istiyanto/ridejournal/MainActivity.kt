@@ -204,6 +204,7 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
 
 @Composable
 private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var selected by remember { mutableStateOf<RideRecord?>(null) }
     var note by remember(selected) { mutableStateOf(selected?.note ?: "") }
     Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -224,7 +225,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             TextButton(onClick = { selected = null }) { Text("← Kembali") }
             Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold)
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Catatan perjalanan") }, placeholder = { Text("Ceritakan pengalaman bersepeda…") })
-            Button(onClick = { RideStore.updateNote(this@JournalScreenContext(), selected!!.id, note); refresh(); selected = null },
+            Button(onClick = { RideStore.updateNote(context, selected!!.id, note); refresh(); selected = null },
                 modifier = Modifier.fillMaxWidth()) { Text("SIMPAN JURNAL") }
         }
     }
@@ -272,6 +273,3 @@ private fun formatDuration(seconds: Long): String {
 }
 private fun dateLabel(time: Long) = SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale("id", "ID")).format(Date(time))
 
-// The activity is supplied through CompositionLocal so journal notes are saved to the same local store.
-@Composable
-private fun JournalScreenContext(): Context = androidx.compose.ui.platform.LocalContext.current
