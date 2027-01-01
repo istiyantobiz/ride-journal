@@ -341,6 +341,9 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
     val context = androidx.compose.ui.platform.LocalContext.current
     var selected by remember { mutableStateOf<RideRecord?>(null) }
     var note by remember(selected) { mutableStateOf(selected?.note ?: "") }
+    var title by remember(selected) { mutableStateOf(selected?.title ?: "") }
+    var place by remember(selected) { mutableStateOf(selected?.place ?: "") }
+    var tagsText by remember(selected) { mutableStateOf(selected?.tags?.joinToString(", ") ?: "") }
     var photos by remember(selected) { mutableStateOf(selected?.photoPaths ?: emptyList()) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val copied = uris.mapNotNull { uri ->
@@ -361,8 +364,8 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             history.forEach { ride ->
                 Card(Modifier.fillMaxWidth().clickable { selected = ride }, colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(dateLabel(ride.startedAt), fontWeight = FontWeight.Bold, color = Ink)
-                        Text(String.format(Locale.US, "%.2f km • %d foto", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted, fontSize = 12.sp)
+                        Text(if (ride.title.isBlank()) dateLabel(ride.startedAt) else ride.title, fontWeight = FontWeight.Bold, color = Ink)
+                        Text((if (ride.place.isBlank()) dateLabel(ride.startedAt) else ride.place + " • " + dateLabel(ride.startedAt)) + String.format(Locale.US, " • %.2f km • %d foto", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted, fontSize = 12.sp)
                         if (ride.photoPaths.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ride.photoPaths.take(6).forEach { path ->
@@ -379,6 +382,9 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
         } else {
             TextButton(onClick = { selected = null }) { Text("← Kembali ke jurnal") }
             Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Ink)
+            OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Judul perjalanan") }, placeholder = { Text("Contoh: Gowes pagi ke Tebing Breksi") })
+            OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Lokasi / tujuan") }, placeholder = { Text("Contoh: Sleman, Yogyakarta") })
+            OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tag (pisahkan dengan koma)") }, placeholder = { Text("solo, komunitas, touring") })
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
                 label = { Text("Cerita perjalanan") }, placeholder = { Text("Ceritakan rute, suasana, teman gowes, atau pengalaman menarik…") })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -401,8 +407,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 }
             }
             Button(onClick = {
-                RideStore.updateNote(context, selected!!.id, note)
-                RideStore.updatePhotos(context, selected!!.id, photos)
+                RideStore.updateJournal(context, selected!!.id, title, place, note, tagsText.split(","), photos)
                 refresh()
                 selected = null
             }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SIMPAN JURNAL & FOTO") }
