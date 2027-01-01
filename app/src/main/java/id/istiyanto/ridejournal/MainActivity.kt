@@ -426,6 +426,15 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                     }
                 }
             }
+            OutlinedButton(onClick = {
+                val shareText = listOf("Ride Journal", dateLabel(selected!!.startedAt), title, place, note).filter { it.isNotBlank() }.joinToString("\n")
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, if (title.isBlank()) "My Ride Journal" else title)
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Share your journal"))
+            }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("SHARE JOURNAL") }
             Button(onClick = {
                 RideStore.updateJournal(context, selected!!.id, title, place, note, tagsText.split(","), photos)
                 refresh()
