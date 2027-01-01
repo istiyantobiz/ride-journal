@@ -455,6 +455,17 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         Triple("Century Rider", "Akumulasi jarak 100 km", totalKm >= 100),
         Triple("Five Active Days", "Bersepeda pada 5 hari berbeda", activeDays >= 5)
     )
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bikePrefs = remember { context.getSharedPreferences("bike_profile", Context.MODE_PRIVATE) }
+    var bikeName by remember { mutableStateOf(bikePrefs.getString("name", "") ?: "") }
+    var bikeType by remember { mutableStateOf(bikePrefs.getString("type", "Road Bike") ?: "Road Bike") }
+    var serviceInterval by remember { mutableStateOf(bikePrefs.getString("interval", "500") ?: "500") }
+    var serviceAtKm by remember { mutableStateOf(bikePrefs.getFloat("service_at_km", 0f).toString()) }
+    var bikeSaved by remember { mutableStateOf(false) }
+    val intervalKm = serviceInterval.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 500.0
+    val lastService = serviceAtKm.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val kmSinceService = (totalKm - lastService).coerceAtLeast(0.0)
+    val remainingService = intervalKm - kmSinceService
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("STATISTIK & PENCAPAIAN", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("Ringkasan aktivitas bersepeda Anda.", color = Muted, fontSize = 13.sp)
@@ -489,6 +500,26 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
                     }
                     Text(if (item.third) "TERBUKA" else "BELUM", color = if (item.third) Color(0xFF25834B) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+        Text("BIKE GARAGE & MAINTENANCE", color = Ink, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(value = bikeName, onValueChange = { bikeName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Nama sepeda") }, placeholder = { Text("Contoh: Polygon Strattos") }, singleLine = true)
+                OutlinedTextField(value = bikeType, onValueChange = { bikeType = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Jenis sepeda") }, singleLine = true)
+                OutlinedTextField(value = serviceInterval, onValueChange = { serviceInterval = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Interval servis (km)") }, singleLine = true)
+                Text("Jarak sejak servis terakhir: " + String.format(Locale.US, "%.1f km", kmSinceService), color = Muted, fontSize = 12.sp)
+                Text(if (remainingService <= 0) "Pengingat: sepeda perlu diservis." else "Servis berikutnya dalam " + String.format(Locale.US, "%.1f km", remainingService), color = if (remainingService <= 0) Color(0xFFB3261E) else Color(0xFF25834B), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Button(onClick = {
+                    bikePrefs.edit().putString("name", bikeName).putString("type", bikeType).putString("interval", serviceInterval)
+                        .putFloat("service_at_km", lastService.toFloat()).apply()
+                    bikeSaved = true
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (bikeSaved) "PROFIL SEPEDA TERSIMPAN" else "SIMPAN PROFIL SEPEDA") }
+                OutlinedButton(onClick = {
+                    serviceAtKm = totalKm.toString()
+                    bikePrefs.edit().putFloat("service_at_km", totalKm.toFloat()).apply()
+                    bikeSaved = false
+                }, modifier = Modifier.fillMaxWidth()) { Text("CATAT SEPEDA SUDAH DISERVIS") }
             }
         }
         Text("BACKUP & RESTORE", color = Ink, fontWeight = FontWeight.Bold)
