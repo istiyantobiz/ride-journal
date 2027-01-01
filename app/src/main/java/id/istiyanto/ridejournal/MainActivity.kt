@@ -267,6 +267,7 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
