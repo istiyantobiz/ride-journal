@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -95,7 +94,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
         super.onCreate(savedInstanceState)
         ContextCompat.registerReceiver(this, receiver, IntentFilter(RideTrackingService.ACTION_UPDATE), ContextCompat.RECEIVER_NOT_EXPORTED)
         setContent {
@@ -134,19 +132,42 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RideJournalSplash() {
-    Box(Modifier.fillMaxSize().background(Color(0xFFFFF8E8)), contentAlignment = Alignment.Center) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 70.dp, y = (-65).dp).size(220.dp).background(Color(0xFFFFD46A).copy(alpha = .18f), CircleShape))
-        Box(Modifier.align(Alignment.BottomStart).offset(x = (-80).dp, y = 80.dp).size(260.dp).background(Color(0xFF5CA66A).copy(alpha = .12f), CircleShape))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Image(painter = painterResource(id = R.drawable.ic_launcher_foreground), contentDescription = "Ride Journal cyclist logo", modifier = Modifier.size(220.dp), contentScale = ContentScale.Fit)
-            Text("Ride Journal", color = Color(0xFF07543B), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
-            Text("CYCLING  •  TRACKING  •  MEMORIES", color = Color(0xFF54705F), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            Spacer(Modifier.height(18.dp))
-            Text("Every Ride Has a Story.", color = Color(0xFF54705F), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    Box(
+        Modifier.fillMaxSize().background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(Color(0xFFEAF7F8), Color(0xFFFFF5DF), Color(0xFFFFE6B4))
+            )
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(270.dp)) {
+            Box(Modifier.align(Alignment.BottomStart).offset(x = (-55).dp, y = 24.dp).size(330.dp, 190.dp)
+                .background(Color(0xFF75C56B), RoundedCornerShape(55, 90, 0, 0)))
+            Box(Modifier.align(Alignment.BottomEnd).offset(x = 65.dp, y = 32.dp).size(350.dp, 205.dp)
+                .background(Color(0xFF48A957), RoundedCornerShape(100, 55, 0, 0)))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(115.dp)
+                .background(Color(0xFF087B50), RoundedCornerShape(topStart = 100.dp, topEnd = 100.dp)))
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = (-35).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                contentDescription = "Ride Journal cyclist in the mountains logo",
+                modifier = Modifier.size(230.dp),
+                contentScale = ContentScale.Fit
+            )
+            Text("Ride Journal", color = Color(0xFF07543B), fontSize = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
+            Text("CYCLING  •  TRACKING  •  MEMORIES", color = Color(0xFF54705F), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Box(Modifier.padding(top = 8.dp).width(170.dp).height(3.dp)
+                .background(Color(0xFF64B84D), RoundedCornerShape(50)))
+            Spacer(Modifier.height(8.dp))
+            Text("Every Ride Has a Story.", color = Color(0xFF54705F), fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
-
 @Composable
 private fun RideJournalApp(
     active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>, revision: Int,
