@@ -519,7 +519,6 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 selected = null
             }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SAVE JOURNAL") }
         }
-        }
     }
     previewPhoto?.let { path ->
         Dialog(onDismissRequest = { previewPhoto = null }) {
