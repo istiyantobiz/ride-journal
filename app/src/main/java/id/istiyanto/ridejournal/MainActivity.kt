@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     private var liveDuration by mutableLongStateOf(0L)
     private var livePaused by mutableStateOf(false)
     private var liveGpsAccuracy by mutableFloatStateOf(-1f)
+    private var liveSpeedKmh by mutableDoubleStateOf(0.0)
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) beginRide()
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
             liveDuration = intent?.getLongExtra(RideTrackingService.KEY_DURATION, liveDuration) ?: liveDuration
             livePaused = intent?.getBooleanExtra(RideTrackingService.KEY_PAUSED, livePaused) ?: livePaused
             liveGpsAccuracy = intent?.getFloatExtra(RideTrackingService.KEY_GPS_ACCURACY, liveGpsAccuracy) ?: liveGpsAccuracy
+            liveSpeedKmh = intent?.getDoubleExtra(RideTrackingService.KEY_SPEED_KMH, liveSpeedKmh) ?: liveSpeedKmh
             revision++
         }
     }
@@ -118,7 +120,7 @@ class MainActivity : ComponentActivity() {
                     if (active) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
-                RideJournalApp(active, paused, distance, duration, history, revision, gpsAccuracy,
+                RideJournalApp(active, paused, distance, duration, history, revision, gpsAccuracy, liveSpeedKmh,
                     ::askLocation, ::pauseRide, ::resumeRide, ::endRide, ::refresh)
             }
         }
@@ -160,7 +162,7 @@ private fun RideJournalSplash() {
 }
 @Composable
 private fun RideJournalApp(
-    active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>, revision: Int, gpsAccuracy: Float,
+    active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>, revision: Int, gpsAccuracy: Float, speedKmh: Double,
     onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit, refresh: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -218,7 +220,7 @@ private fun RideJournalApp(
                 when (tab) {
                     0 -> HomeScreen(Modifier.padding(padding), history, active, distance, onStart, { tab = 2 }, { selectedRide = it })
                     1 -> MapScreen(Modifier.padding(padding), history, active, refresh)
-                    2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(context, revision), gpsAccuracy, onStart, onPause, onResume, onStop)
+                    2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(context, revision), gpsAccuracy, speedKmh, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
                     4 -> MoreScreen(Modifier.padding(padding), onCalendar = { tab = 5 }, onAchievements = { tab = 6 }, onProfile = { tab = 7 })
                     5 -> MoreDestination(Modifier.padding(padding), "Calendar") { CalendarScreen(Modifier.fillMaxSize(), history, { selectedRide = it }) }
@@ -247,7 +249,7 @@ private fun MoreScreen(modifier: Modifier, onCalendar: () -> Unit, onAchievement
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("RIDE JOURNAL", color = Ink, fontWeight = FontWeight.Bold)
                 Text("Every Ride Has a Story. Capture the Journey, Keep the Memories.", color = Muted, fontSize = 12.sp)
-                Text("VERSION 1.1.1", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("VERSION 1.2.0", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -515,7 +517,17 @@ private fun RideLineChart(values: List<Float>, lineColor: Color, unit: String) {
 }
 
 @Composable
-private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, distance: Double, duration: Long, livePoints: List<RidePoint>, gpsAccuracy: Float,
+private fun RideMetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier.height(82.dp), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
+            Text(label, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .3.sp, maxLines = 1)
+            Text(value, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, distance: Double, duration: Long, livePoints: List<RidePoint>, gpsAccuracy: Float, speedKmh: Double,
                        onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit) {
     var autoFollow by remember { mutableStateOf(true) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
@@ -533,19 +545,10 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Card(Modifier.weight(1f).height(82.dp), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.Center) {
-                    Text("DISTANCE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
-                    Text(String.format(Locale.US, "%.2f km", distance / 1000), color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
-            Card(Modifier.weight(1f).height(82.dp), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.Center) {
-                    Text("DURATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
-                    Text(formatDuration(duration), color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            RideMetricCard("DISTANCE", String.format(Locale.US, "%.2f km", distance / 1000), Modifier.weight(1f))
+            RideMetricCard("DURATION", formatDuration(duration), Modifier.weight(1f))
+            RideMetricCard("SPEED", String.format(Locale.US, "%.1f km/h", if (active && !paused) speedKmh else 0.0), Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val gpsLabel = when {
