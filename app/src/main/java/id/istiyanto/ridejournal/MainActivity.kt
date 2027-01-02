@@ -540,7 +540,7 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
             AndroidView(
                 factory = { ctx ->
                     Configuration.getInstance().load(ctx, android.preference.PreferenceManager.getDefaultSharedPreferences(ctx))
-                        Configuration.getInstance().userAgentValue = "RideJournal/1.0.8 (" + ctx.packageName + ")"
+                        Configuration.getInstance().userAgentValue = "RideJournal/1.1.0 (" + ctx.packageName + ")"
                         Configuration.getInstance().isMapViewHardwareAccelerated = true
                     MapView(ctx).apply {
                         setTileSource(TileSourceFactory.MAPNIK)
@@ -1223,7 +1223,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         OutlinedButton(onClick = onImportGpx, modifier = Modifier.fillMaxWidth()) { Text("IMPORT GPX FILE") }
         Text("Import a GPX track from another cycling app or GPS device. The imported route will appear in your ride history.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Text("RIDE JOURNAL  •  VERSION 1.0.9", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("RIDE JOURNAL  •  VERSION 1.1.0", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
