@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -143,8 +144,8 @@ private fun RideJournalApp(
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Green, background = Canvas, surface = Color.White)) {
         Scaffold(containerColor = Canvas, bottomBar = {
             NavigationBar(containerColor = Color.White) {
-                val labels = listOf("Home", "Map", "Ride", "Journal", "Profile")
-                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.Person)
+                val labels = listOf("Home", "Map", "Ride", "Journal", "Calendar", "Profile")
+                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.CalendarMonth, Icons.Default.Person)
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i; selectedRide = null }, icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 10.sp) })
                 }
@@ -158,6 +159,7 @@ private fun RideJournalApp(
                     1 -> MapScreen(Modifier.padding(padding), history, active, refresh)
                     2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
+                    4 -> CalendarScreen(Modifier.padding(padding), history, { selectedRide = it })
                     else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) })
                 }
             }
@@ -359,6 +361,58 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
         } else {
             Text("Map data provided by OpenStreetMap. Your recorded routes will appear here.", color = Muted, fontSize = 13.sp)
         }
+    }
+}
+
+@Composable
+private fun CalendarScreen(modifier: Modifier, history: List<RideRecord>, onRideClick: (RideRecord) -> Unit) {
+    var monthOffset by remember { mutableIntStateOf(0) }
+    val month = remember(monthOffset) { Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, monthOffset) } }
+    val year = month.get(Calendar.YEAR)
+    val monthIndex = month.get(Calendar.MONTH)
+    val firstDay = month.get(Calendar.DAY_OF_WEEK)
+    val daysInMonth = month.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val monthTitle = SimpleDateFormat("MMMM yyyy", Locale.US).format(month.time)
+    val ridesByDay = remember(history) { history.groupBy { ride ->
+        Calendar.getInstance().apply { timeInMillis = ride.startedAt }.let { "${it.get(Calendar.YEAR)}-${it.get(Calendar.MONTH)}-${it.get(Calendar.DAY_OF_MONTH)}" }
+    } }
+    val monthRides = history.filter { ride -> Calendar.getInstance().apply { timeInMillis = ride.startedAt }.let { it.get(Calendar.YEAR) == year && it.get(Calendar.MONTH) == monthIndex } }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("CYCLING CALENDAR", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Your rides, remembered day by day.", color = Muted, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { monthOffset-- }) { Text("‹", fontSize = 28.sp, color = Ink) }
+            Text(monthTitle, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            IconButton(onClick = { monthOffset++ }) { Text("›", fontSize = 28.sp, color = Ink) }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth()) { listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat").forEach { Text(it, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold) } }
+                val cells = (List(firstDay - 1) { 0 } + (1..daysInMonth).toList())
+                cells.chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { day ->
+                            val key = "${year}-${monthIndex}-${day}"
+                            val count = if (day == 0) 0 else ridesByDay[key]?.size ?: 0
+                            Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp).background(if (count > 0) Green else Color.Transparent, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                                if (day > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(day.toString(), color = Ink, fontSize = 12.sp, fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal)
+                                    if (count > 0) Box(Modifier.size(5.dp).background(Ink, CircleShape))
+                                }
+                            }
+                        }
+                        repeat(7-week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { MetricCard("RIDES THIS MONTH", monthRides.size.toString()) }
+            Box(Modifier.weight(1f)) { MetricCard("DISTANCE", String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000)) }
+        }
+        Text("RIDES THIS MONTH", color = Ink, fontWeight = FontWeight.Bold)
+        if (monthRides.isEmpty()) Text("No rides recorded in this month yet. Your cycling days will appear here.", color = Muted, fontSize = 13.sp)
+        else monthRides.forEach { ride -> RideRow(ride) { onRideClick(ride) } }
     }
 }
 
