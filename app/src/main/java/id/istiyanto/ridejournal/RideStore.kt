@@ -52,6 +52,12 @@ object RideStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_HISTORY, array.toString()).apply()
     }
 
+    fun delete(context: Context, id: Long) {
+        val remaining = history(context).filterNot { it.id == id }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_HISTORY, JSONArray().apply { remaining.forEach { put(toJson(it)) } }.toString()).apply()
+    }
+
     fun updateNote(context: Context, id: Long, note: String) {
         val ride = history(context).firstOrNull { it.id == id } ?: return
         save(context, ride.copy(note = note))
