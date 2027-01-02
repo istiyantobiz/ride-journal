@@ -866,6 +866,8 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                     append("\n").append(dateLabel(selected!!.startedAt))
                     if (title.isNotBlank()) append("\n\n").append(title)
                     if (place.isNotBlank()) append("\n📍 ").append(place)
+                    if (weather.isNotBlank()) append("\nWeather: ").append(weather)
+                    if (roadCondition.isNotBlank()) append("\nRoad: ").append(roadCondition)
                     val cleanTags = tagsText.split(",").map { it.trim() }.filter { it.isNotBlank() }
                     if (cleanTags.isNotEmpty()) append("\n\nTags: ").append(cleanTags.joinToString(" • "))
                     if (note.isNotBlank()) append("\n\n").append(note)
@@ -1098,6 +1100,9 @@ private fun createRideShareCard(context: Context, ride: RideRecord): File {
     canvas.drawText("DURATION", 600f, 970f, muted.apply { textSize = 25f })
     canvas.drawText(formatDuration(ride.durationSeconds), 600f, 1035f, white.apply { textSize = 48f; typeface = Typeface.DEFAULT_BOLD })
     if (ride.place.isNotBlank()) canvas.drawText(ride.place.take(42), 72f, 1190f, white.apply { textSize = 34f })
+    canvas.drawText(String.format(Locale.US, "AVG SPEED  %.1f KM/H", ride.averageSpeedKmh), 600f, 1100f, muted.apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD })
+    val meta = listOf(ride.weather, ride.roadCondition).filter { it.isNotBlank() }.joinToString(" • ")
+    if (meta.isNotBlank()) canvas.drawText(meta.take(48), 72f, 1220f, muted.apply { textSize = 25f })
     canvas.drawText("TRACKED WITH RIDE JOURNAL", 72f, 1290f, muted.apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD })
     val dir = File(context.cacheDir, "ride_share").apply { mkdirs() }
     val output = File(dir, "ride-card-${ride.id}.png")
