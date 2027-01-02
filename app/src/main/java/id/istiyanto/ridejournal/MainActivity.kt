@@ -21,8 +21,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.viewinterop.AndroidView
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -301,35 +305,51 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
         }
     }
+    val routePoints = remember(ride) { ride?.points?.map { GeoPoint(it.lat, it.lon) } ?: emptyList() }
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("RIDE MAP", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPORT GPX") }
         }
         if (active) Text("GPS is recording. The complete route will be available when the ride is finished.", color = Color(0xFF36854A), fontSize = 12.sp)
-        val points = ride?.points.orEmpty()
-        val minLat = if (points.isEmpty()) -7.86 else points.minOf { it.lat } - 0.01
-        val maxLat = if (points.isEmpty()) -7.73 else points.maxOf { it.lat } + 0.01
-        val minLon = if (points.isEmpty()) 110.30 else points.minOf { it.lon } - 0.01
-        val maxLon = if (points.isEmpty()) 110.44 else points.maxOf { it.lon } + 0.01
-        val centerLat = if (points.isEmpty()) -7.7956 else points.first().lat
-        val centerLon = if (points.isEmpty()) 110.3695 else points.first().lon
-        val mapUrl = "https://www.openstreetmap.org/export/embed.html?bbox=\u0024minLon,\u0024minLat,\u0024maxLon,\u0024maxLat&layer=mapnik&marker=\u0024centerLat,\u0024centerLon"
         AndroidView(
             factory = { ctx ->
-                WebView(ctx).apply {
-                    setBackgroundColor(android.graphics.Color.rgb(238, 242, 237))
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.loadsImagesAutomatically = true
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    settings.loadsImagesAutomatically = true
-                    settings.blockNetworkImage = false
-                    webViewClient = WebViewClient()
-                    loadUrl(mapUrl)
+                Configuration.getInstance().userAgentValue = ctx.packageName
+                MapView(ctx).apply {
+                    setTileSource(TileSourceFactory.MAPNIK)
+                    setMultiTouchControls(true)
+                    controller.setZoom(13.0)
+                    controller.setCenter(GeoPoint(-7.7956, 110.3695))
+                    isTilesScaledToDpi = true
                 }
             },
-            update = { view -> if (view.url != mapUrl) view.loadUrl(mapUrl) },
+            update = { map ->
+                map.overlays.clear()
+                if (routePoints.size >= 2) {
+                    val line = Polyline(map).apply {
+                        setPoints(routePoints)
+                        outlinePaint.color = android.graphics.Color.rgb(22, 131, 74)
+                        outlinePaint.strokeWidth = 10f
+                    }
+                    map.overlays.add(line)
+                    map.overlays.add(Marker(map).apply {
+                        position = routePoints.first()
+                        title = "Start"
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    })
+                    map.overlays.add(Marker(map).apply {
+                        position = routePoints.last()
+                        title = "Finish"
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    })
+                    map.controller.setCenter(routePoints.first())
+                    map.controller.setZoom(15.0)
+                } else {
+                    map.controller.setCenter(GeoPoint(-7.7956, 110.3695))
+                    map.controller.setZoom(13.0)
+                }
+                map.invalidate()
+            },
             modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp))
         )
         if (ride != null) {
@@ -544,7 +564,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE FROM BACKUP") }
         Text("Backup includes ride history, GPS points, notes, and journal photos.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Text("RIDE JOURNAL  •  VERSION 0.3.0  •  BUILD 52", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("RIDE JOURNAL  •  VERSION 0.4.0  •  BUILD 54", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
