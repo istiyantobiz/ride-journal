@@ -11,6 +11,10 @@ import android.os.Bundle
 import android.widget.Toast
 import android.widget.ImageView
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.Typeface
+import java.io.FileOutputStream
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -241,13 +245,21 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
             Text("EXPORT GPX FILE")
         }
         Button(onClick = {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "My Ride • Ride Journal")
-                putExtra(Intent.EXTRA_TEXT, shareText)
-            }, "Share your ride"))
+            try {
+                val card = createRideShareCard(context, ride)
+                val shareUri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", card)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, shareUri)
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share your ride card"))
+            } catch (e: Exception) {
+                Toast.makeText(context, "Unable to create share card: " + e.message, Toast.LENGTH_LONG).show()
+            }
         }, modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink)) {
-            Text("SHARE RIDE", fontWeight = FontWeight.Bold)
+            Text("SHARE RIDE CARD", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -719,6 +731,48 @@ private fun RideRow(ride: RideRecord, onClick: () -> Unit) {
             Text(String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000), color = Ink, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+
+private fun createRideShareCard(context: Context, ride: RideRecord): File {
+    val width = 1080
+    val height = 1350
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.rgb(23, 35, 31))
+    val photo = ride.photoPaths.firstOrNull()?.let { path -> runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+    if (photo != null) {
+        val scale = maxOf(width.toFloat() / photo.width, 620f / photo.height)
+        val srcW = (width / scale).toInt().coerceAtMost(photo.width)
+        val srcH = (620 / scale).toInt().coerceAtMost(photo.height)
+        val src = android.graphics.Rect((photo.width-srcW)/2, (photo.height-srcH)/2, (photo.width+srcW)/2, (photo.height+srcH)/2)
+        canvas.drawBitmap(photo, src, android.graphics.Rect(0, 0, width, 620), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        photo.recycle()
+    } else {
+        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(184, 243, 107); textSize = 150f; typeface = Typeface.DEFAULT_BOLD }
+        canvas.drawText("RIDE", 72f, 340f, accent)
+        canvas.drawText("JOURNAL", 72f, 500f, accent)
+    }
+    val green = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(184, 243, 107) }
+    val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    val muted = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(190, 200, 193) }
+    val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = 54f; typeface = Typeface.DEFAULT_BOLD }
+    canvas.drawRect(0f, 620f, width.toFloat(), 1350f, Paint().apply { color = android.graphics.Color.rgb(23, 35, 31) })
+    canvas.drawText("EVERY RIDE HAS A STORY", 72f, 710f, green.apply { textSize = 30f; typeface = Typeface.DEFAULT_BOLD })
+    val title = (ride.title.ifBlank { "My Cycling Ride" }).take(30)
+    canvas.drawText(title, 72f, 800f, bold)
+    canvas.drawText(dateLabel(ride.startedAt), 72f, 860f, muted.apply { textSize = 27f })
+    canvas.drawText(String.format(Locale.US, "%.2f", ride.distanceMeters / 1000), 72f, 1050f, green.apply { textSize = 112f; typeface = Typeface.DEFAULT_BOLD })
+    canvas.drawText("KILOMETERS", 76f, 1100f, muted.apply { textSize = 25f })
+    canvas.drawText("DURATION", 600f, 970f, muted.apply { textSize = 25f })
+    canvas.drawText(formatDuration(ride.durationSeconds), 600f, 1035f, white.apply { textSize = 48f; typeface = Typeface.DEFAULT_BOLD })
+    if (ride.place.isNotBlank()) canvas.drawText(ride.place.take(42), 72f, 1190f, white.apply { textSize = 34f })
+    canvas.drawText("TRACKED WITH RIDE JOURNAL", 72f, 1290f, muted.apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD })
+    val dir = File(context.cacheDir, "ride_share").apply { mkdirs() }
+    val output = File(dir, "ride-card-${ride.id}.png")
+    FileOutputStream(output).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    return output
 }
 
 private fun formatDuration(seconds: Long): String {
