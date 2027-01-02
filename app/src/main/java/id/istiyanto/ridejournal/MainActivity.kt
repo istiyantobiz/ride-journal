@@ -796,6 +796,22 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             }
         } else {
             TextButton(onClick = { selected = null }) { Text("← Back to memories") }
+            if (selected!!.points.size >= 2) {
+                Text("RIDE ROUTE", color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Card(Modifier.fillMaxWidth().height(190.dp), shape = RoundedCornerShape(16.dp)) {
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                        Configuration.getInstance().userAgentValue = ctx.packageName
+                        MapView(ctx).apply { setTileSource(TileSourceFactory.MAPNIK); setMultiTouchControls(true); isTilesScaledToDpi = true }
+                    }, update = { map ->
+                        map.overlays.clear()
+                        val route = selected!!.points.map { GeoPoint(it.lat, it.lon) }
+                        map.overlays.add(Polyline(map).apply { setPoints(route); outlinePaint.color = android.graphics.Color.rgb(22, 131, 74); outlinePaint.strokeWidth = 8f })
+                        val bounds = org.osmdroid.util.BoundingBox(route.maxOf { it.latitude }, route.maxOf { it.longitude }, route.minOf { it.latitude }, route.minOf { it.longitude })
+                        map.post { map.zoomToBoundingBox(bounds, true, 36) }
+                        map.invalidate()
+                    })
+                }
+            }
             Text("RIDE STORY", fontWeight = FontWeight.Bold, color = Ink, fontSize = 20.sp)
             Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Muted)
             OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ride title") }, placeholder = { Text("e.g. Morning ride to Breksi Cliff") })
