@@ -1,0 +1,50 @@
+name: Android Emulator Preview
+
+on:
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  preview:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK from completed Android CI run
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          run_id: ${{ github.event.workflow_run.id }}
+          name: ride-journal-debug-apk
+          path: preview-apk
+          if_no_artifact_found: fail
+
+      - name: Run app in Android emulator and capture preview
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r preview-apk/app-debug.apk
+            adb shell am force-stop id.istiyanto.ridejournal
+            adb shell monkey -p id.istiyanto.ridejournal 1
+            sleep 12
+            mkdir -p emulator-preview
+            adb exec-out screencap -p > emulator-preview/home-screen.png
+            adb shell input tap 350 780
+            sleep 3
+            adb exec-out screencap -p > emulator-preview/second-screen.png
+
+      - name: Upload emulator screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-journal-emulator-preview
+          path: emulator-preview/*.png
+          if-no-files-found: error
+          retention-days: 14
