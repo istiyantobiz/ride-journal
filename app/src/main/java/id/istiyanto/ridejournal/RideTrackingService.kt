@@ -52,7 +52,7 @@ class RideTrackingService : Service(), LocationListener {
         }
         paused = false
         segmentStartedAt = System.currentTimeMillis()
-        startForeground(NOTIFICATION_ID, notification("Menyiapkan GPS…"))
+        startForeground(NOTIFICATION_ID, notification("Preparing GPS…"))
         requestLocations()
         broadcastUpdate()
     }
@@ -75,7 +75,7 @@ class RideTrackingService : Service(), LocationListener {
         paused = true
         try { locationManager.removeUpdates(this) } catch (_: Exception) {}
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, true).apply()
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification("Perjalanan dijeda"))
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification("Ride paused"))
         broadcastUpdate()
     }
 
@@ -107,7 +107,7 @@ class RideTrackingService : Service(), LocationListener {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat(KEY_DISTANCE, distanceMeters.toFloat()).apply()
         broadcastUpdate()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID,
-            notification("Jarak " + (distanceMeters / 1000.0).format(2) + " km"))
+            notification("Distance " + (distanceMeters / 1000.0).format(2) + " km"))
     }
 
     private fun broadcastUpdate() {
