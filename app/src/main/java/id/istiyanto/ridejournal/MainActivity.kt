@@ -49,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BikeScooter
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private var liveDistance by mutableDoubleStateOf(0.0)
     private var liveDuration by mutableLongStateOf(0L)
     private var livePaused by mutableStateOf(false)
+    private var liveGpsAccuracy by mutableFloatStateOf(-1f)
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) beginRide()
@@ -90,6 +92,7 @@ class MainActivity : ComponentActivity() {
             liveDistance = intent?.getDoubleExtra(RideTrackingService.KEY_DISTANCE, liveDistance) ?: liveDistance
             liveDuration = intent?.getLongExtra(RideTrackingService.KEY_DURATION, liveDuration) ?: liveDuration
             livePaused = intent?.getBooleanExtra(RideTrackingService.KEY_PAUSED, livePaused) ?: livePaused
+            liveGpsAccuracy = intent?.getFloatExtra(RideTrackingService.KEY_GPS_ACCURACY, liveGpsAccuracy) ?: liveGpsAccuracy
             revision++
         }
     }
@@ -107,7 +110,12 @@ class MainActivity : ComponentActivity() {
                 val distance = remember(revision) { if (active) liveDistance else prefs.getFloat(RideTrackingService.KEY_DISTANCE, 0f).toDouble() }
                 val duration = remember(revision) { if (active) liveDuration else prefs.getLong(RideTrackingService.KEY_LAST_DURATION, 0L) }
                 val history = remember(revision) { RideStore.history(this) }
-                RideJournalApp(active, paused, distance, duration, history, revision,
+                val gpsAccuracy = liveGpsAccuracy
+                androidx.compose.runtime.LaunchedEffect(active) {
+                    if (active) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                RideJournalApp(active, paused, distance, duration, history, revision, gpsAccuracy,
                     ::askLocation, ::pauseRide, ::resumeRide, ::endRide, ::refresh)
             }
         }
@@ -149,7 +157,7 @@ private fun RideJournalSplash() {
 }
 @Composable
 private fun RideJournalApp(
-    active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>, revision: Int,
+    active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>, revision: Int, gpsAccuracy: Float,
     onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit, refresh: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -197,7 +205,7 @@ private fun RideJournalApp(
                 when (tab) {
                     0 -> HomeScreen(Modifier.padding(padding), history, active, distance, onStart, { tab = 2 }, { selectedRide = it })
                     1 -> MapScreen(Modifier.padding(padding), history, active, refresh)
-                    2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(context, revision), onStart, onPause, onResume, onStop)
+                    2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(context, revision), gpsAccuracy, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
                     4 -> CalendarScreen(Modifier.padding(padding), history, { selectedRide = it })
                     else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, { gpxImportLauncher.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/octet-stream")) })
@@ -371,10 +379,13 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
 }
 
 @Composable
-private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, distance: Double, duration: Long, livePoints: List<RidePoint>,
+private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, distance: Double, duration: Long, livePoints: List<RidePoint>, gpsAccuracy: Float,
                        onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit) {
+    var autoFollow by remember { mutableStateOf(true) }
+    var mapView by remember { mutableStateOf<MapView?>(null) }
+    val latestPoint = livePoints.lastOrNull()
     Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().zIndex(2f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("LIVE RIDE", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .4.sp)
                 Text(if (!active) "Ready when you are" else if (paused) "Tracking paused" else "GPS tracking active", color = Muted, fontSize = 12.sp)
@@ -386,7 +397,7 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().zIndex(2f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Card(Modifier.weight(1f).height(82.dp), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.Center) {
                     Text("DISTANCE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
@@ -400,6 +411,17 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
                 }
             }
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            val gpsLabel = when {
+                !active -> "GPS ready"
+                gpsAccuracy < 0f -> "Searching GPS…"
+                gpsAccuracy <= 10f -> "GPS strong · ±${gpsAccuracy.toInt()} m"
+                gpsAccuracy <= 25f -> "GPS fair · ±${gpsAccuracy.toInt()} m"
+                else -> "GPS weak · ±${gpsAccuracy.toInt()} m"
+            }
+            Text(gpsLabel, color = when { gpsAccuracy < 0f -> Muted; gpsAccuracy <= 10f -> Color(0xFF25834B); gpsAccuracy <= 25f -> Color(0xFFB07820); else -> Color(0xFFC34C42) }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (autoFollow) "AUTO FOLLOW ON" else "MAP MANUAL", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
         Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color.White)) {
             AndroidView(
                 factory = { ctx ->
@@ -410,9 +432,15 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
                         isTilesScaledToDpi = true
                         controller.setZoom(15.0)
                         controller.setCenter(GeoPoint(-7.7956, 110.3695))
+                        setOnTouchListener { _, event ->
+                            if (event.action == android.view.MotionEvent.ACTION_MOVE) autoFollow = false
+                            false
+                        }
+                        mapView = this
                     }
                 },
                 update = { map ->
+                    mapView = map
                     map.overlays.clear()
                     val route = livePoints.map { GeoPoint(it.lat, it.lon) }
                     if (route.size >= 2) map.overlays.add(Polyline(map).apply {
@@ -426,10 +454,7 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
                             title = "Current position"
                             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         })
-                        if (active) map.controller.animateTo(route.last()) else map.controller.setCenter(route.last())
-                    } else {
-                        map.controller.setCenter(GeoPoint(-7.7956, 110.3695))
-                        map.controller.setZoom(13.0)
+                        if (autoFollow) map.controller.animateTo(route.last())
                     }
                     map.invalidate()
                 },
@@ -438,12 +463,18 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
             Surface(Modifier.align(Alignment.TopStart).padding(10.dp), shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = .94f)) {
                 Text("${livePoints.size} GPS points", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
+            FilledTonalIconButton(onClick = {
+                autoFollow = true
+                latestPoint?.let { mapView?.controller?.animateTo(GeoPoint(it.lat, it.lon)) }
+            }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(42.dp)) {
+                Icon(Icons.Default.MyLocation, contentDescription = "Recenter map")
+            }
             Text("© OpenStreetMap", color = Ink, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(9.dp).background(Color.White.copy(alpha = .85f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp))
         }
         if (!active) {
-            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp).zIndex(2f), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) { Text("START RECORDING", fontWeight = FontWeight.Bold) }
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) { Text("START RECORDING", fontWeight = FontWeight.Bold) }
         } else {
-            Row(Modifier.fillMaxWidth().zIndex(2f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = if (paused) onResume else onPause, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) { Text(if (paused) "RESUME" else "PAUSE", fontWeight = FontWeight.Bold) }
                 Button(onClick = onStop, modifier = Modifier.weight(1f).height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE85D5D)), shape = RoundedCornerShape(16.dp)) { Text("FINISH RIDE", color = Color.White, fontWeight = FontWeight.Bold) }
             }
