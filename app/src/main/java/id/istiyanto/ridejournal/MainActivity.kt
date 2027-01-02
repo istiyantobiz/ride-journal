@@ -133,7 +133,7 @@ private fun RideJournalApp(
             val count = context.contentResolver.openInputStream(uri)?.use { RideBackup.restore(context, it) } ?: 0
             Toast.makeText(context, "Restore completed: " + count + " rides restored.", Toast.LENGTH_LONG).show()
             refresh()
-        } catch (e: Exception) { Toast.makeText(context, "File backup tidak valid: " + e.message, Toast.LENGTH_LONG).show() }
+        } catch (e: Exception) { Toast.makeText(context, "Invalid backup file: " + e.message, Toast.LENGTH_LONG).show() }
     }
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Green, background = Canvas, surface = Color.White)) {
         Scaffold(containerColor = Canvas, bottomBar = {
@@ -295,9 +295,9 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
     val gpxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri != null && ride != null) {
             val track = ride.points.joinToString("\n") { p ->
-                "<trkpt lat=\"${p.lat}\" lon=\"${p.lon}\"><ele>${p.altitude}</ele><time>${java.time.Instant.ofEpochMilli(p.time)}</time></trkpt>"
+                "<trkpt lat=\"\u0024{p.lat}\" lon=\"\u0024{p.lon}\"><ele>\u0024{p.altitude}</ele><time>\u0024{java.time.Instant.ofEpochMilli(p.time)}</time></trkpt>"
             }
-            val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ride Journal\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Ride Journal</name><trkseg>$track</trkseg></trk></gpx>"
+            val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ride Journal\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Ride Journal</name><trkseg>\u0024track</trkseg></trk></gpx>"
             context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
         }
     }
@@ -307,54 +307,34 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPORT GPX") }
         }
         if (active) Text("GPS is recording. The complete route will be available when the ride is finished.", color = Color(0xFF36854A), fontSize = 12.sp)
-        if (ride == null) {
-            val html = """
-                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-                <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
-                <style>html,body,#map{height:100%;width:100%;margin:0;background:#eef2ed}</style></head>
-                <body><div id="map"></div><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-                <script>const map=L.map("map").setView([-7.7956,110.3695],12);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);setTimeout(()=>map.invalidateSize(),500);</script></body></html>
-            """.trimIndent()
-            AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.loadsImagesAutomatically = true; webViewClient = WebViewClient(); loadDataWithBaseURL("https://cdn.jsdelivr.net/", html, "text/html", "UTF-8", null) } }, modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp)))
-            Text("The map is centered on Yogyakarta. Your recorded routes will appear here.", color = Muted, fontSize = 13.sp)
-        } else {
-            if (ridesWithRoute.size > 1) {
-                var expanded by remember { mutableStateOf(false) }
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-                    OutlinedTextField(value = dateLabel(ride.startedAt), onValueChange = {}, readOnly = true,
-                        label = { Text("Select a ride") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth())
-                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        ridesWithRoute.forEach { item ->
-                            DropdownMenuItem(text = { Text(dateLabel(item.startedAt)) },
-                                onClick = { selectedId = item.id; expanded = false })
-                        }
-                    }
+        val points = ride?.points.orEmpty()
+        val minLat = if (points.isEmpty()) -7.86 else points.minOf { it.lat } - 0.01
+        val maxLat = if (points.isEmpty()) -7.73 else points.maxOf { it.lat } + 0.01
+        val minLon = if (points.isEmpty()) 110.30 else points.minOf { it.lon } - 0.01
+        val maxLon = if (points.isEmpty()) 110.44 else points.maxOf { it.lon } + 0.01
+        val centerLat = if (points.isEmpty()) -7.7956 else points.first().lat
+        val centerLon = if (points.isEmpty()) 110.3695 else points.first().lon
+        val mapUrl = "https://www.openstreetmap.org/export/embed.html?bbox=\u0024minLon,\u0024minLat,\u0024maxLon,\u0024maxLat&layer=mapnik&marker=\u0024centerLat,\u0024centerLon"
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    setBackgroundColor(android.graphics.Color.rgb(238, 242, 237))
+                    settings.javaScriptEnabled = false
+                    settings.domStorageEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.blockNetworkImage = false
+                    webViewClient = WebViewClient()
+                    loadUrl(mapUrl)
                 }
-            } else Text(dateLabel(ride.startedAt), color = Muted, fontSize = 12.sp)
-            val coords = ride.points.joinToString(",") { "[${it.lat},${it.lon}]" }
-            val first = ride.points.first()
-            val html = """
-                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-                <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
-                <style>html,body,#map{height:100%;width:100%;margin:0;background:#eef2ed}.leaflet-control-attribution{font-size:9px}</style></head>
-                <body><div id="map"></div><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-                <script>const pts=[$coords];const map=L.map('map',{zoomControl:true}).setView([${first.lat},${first.lon}],15);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-                const line=L.polyline(pts,{color:'#16834a',weight:5,opacity:.95}).addTo(map);
-                L.marker(pts[0]).addTo(map).bindPopup('Mulai');L.marker(pts[pts.length-1]).addTo(map).bindPopup('Selesai');
-                map.fitBounds(line.getBounds(),{padding:[24,24]});setTimeout(()=>map.invalidateSize(),350);</script></body></html>
-            """.trimIndent()
-            AndroidView(factory = { ctx -> WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.rgb(238, 242, 237))
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.loadsImagesAutomatically = true
-                webViewClient = WebViewClient()
-                loadDataWithBaseURL("https://cdn.jsdelivr.net/", html, "text/html", "UTF-8", null)
-            } }, modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp)))
-            Text(String.format(Locale.US, "%.2f km • %d titik GPS", ride.distanceMeters / 1000, ride.points.size), color = Muted, fontSize = 12.sp)
-            OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EXPORT GPX ROUTE") }
+            },
+            update = { view -> if (view.url != mapUrl) view.loadUrl(mapUrl) },
+            modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp))
+        )
+        if (ride != null) {
+            Text(String.format(Locale.US, "%.2f km • %d GPS points", ride.distanceMeters / 1000, ride.points.size), color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-\u0024{ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EXPORT GPX ROUTE") }
+        } else {
+            Text("Map data provided by OpenStreetMap. Your recorded routes will appear here.", color = Muted, fontSize = 13.sp)
         }
     }
 }
@@ -416,7 +396,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                                 }
                             }
                         }
-                        Text(if (ride.note.isBlank()) "Ketuk untuk menambahkan cerita…" else ride.note, color = Ink, maxLines = 2, fontSize = 13.sp)
+                        Text(if (ride.note.isBlank()) "Tap to add your story…" else ride.note, color = Ink, maxLines = 2, fontSize = 13.sp)
                     }
                 }
             }
@@ -424,8 +404,8 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             TextButton(onClick = { selected = null }) { Text("← Back to journal") }
             Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Ink)
             OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ride title") }, placeholder = { Text("e.g. Morning ride to Breksi Cliff") })
-            OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Location / destination") }, placeholder = { Text("Contoh: Sleman, Yogyakarta") })
-            OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma-separated)") }, placeholder = { Text("solo, komunitas, touring") })
+            OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Location / destination") }, placeholder = { Text("e.g. Sleman, Yogyakarta") })
+            OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma-separated)") }, placeholder = { Text("solo, group, touring") })
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
                 label = { Text("Your ride story") }, placeholder = { Text("Describe the route, scenery, riding companions, or memorable moments…") })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -434,7 +414,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             }
             if (photos.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(100.dp).background(Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Text("Belum ada photos. Pilih photos dari galeri.", color = Muted, fontSize = 12.sp)
+                    Text("No photos yet. Choose photos from your gallery or camera.", color = Muted, fontSize = 12.sp)
                 }
             } else {
                 photos.forEachIndexed { index, path ->
@@ -518,7 +498,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         }
         MetricCard("TOTAL RIDE TIME", formatDuration(totalSeconds))
         Text("THIS MONTH'S ACTIVITY", color = Ink, fontWeight = FontWeight.Bold)
-        Text(monthRides.size.toString() + " perjalanan • " + String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000) + " • " + formatDuration(monthRides.sumOf { it.durationSeconds }), color = Muted, fontSize = 12.sp)
+        Text(monthRides.size.toString() + " rides • " + String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000) + " • " + formatDuration(monthRides.sumOf { it.durationSeconds }), color = Muted, fontSize = 12.sp)
         Text("PERSONAL BEST", color = Ink, fontWeight = FontWeight.Bold)
         MetricCard("LONGEST RIDE", longest?.let { String.format(Locale.US, "%.2f km", it.distanceMeters / 1000) } ?: "—")
         MetricCard("HIGHEST AVG. SPEED", fastest?.let { String.format(Locale.US, "%.1f km/h", it.averageSpeedKmh) } ?: "—")
@@ -560,7 +540,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         Text("BACKUP & RESTORE", color = Ink, fontWeight = FontWeight.Bold)
         Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("CREATE BACKUP (.ZIP)") }
         OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE FROM BACKUP") }
-        Text("Backup mencakup riwayat, titik GPS, catatan, dan photos jurnal.", color = Muted, fontSize = 12.sp)
+        Text("Backup includes ride history, GPS points, notes, and journal photos.", color = Muted, fontSize = 12.sp)
     }
 }
 
