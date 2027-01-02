@@ -91,23 +91,43 @@ class RideTrackingService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        if (paused || (location.hasAccuracy() && location.accuracy > 35f)) return
+        if (paused) return
+
+        // Reject stale or low-quality fixes before they can distort the route.
+        val ageMs = System.currentTimeMillis() - location.time
+        if (ageMs > MAX_LOCATION_AGE_MS || ageMs < -5_000L) return
+        if (location.hasAccuracy() && location.accuracy > MAX_ACCURACY_METERS) return
+
         val previous = lastLocation
+        var acceptedDistance = 0.0
         if (previous != null) {
+            val elapsedMs = location.time - previous.time
+            if (elapsedMs <= 0L) return
+
             val delta = previous.distanceTo(location).toDouble()
-            val elapsed = (location.time - previous.time).coerceAtLeast(1L) / 1000.0
-            val speed = if (elapsed > 0) delta / elapsed else 0.0
-            if (delta in 2.0..150.0 && speed <= 15.0) distanceMeters += delta else if (delta > 150.0 || speed > 15.0) {
-                lastLocation = location
+            val elapsedSeconds = elapsedMs / 1000.0
+            val allowedMeters = MAX_CYCLING_SPEED_MPS * elapsedSeconds + GPS_JUMP_TOLERANCE_METERS
+            if (delta > allowedMeters || delta > MAX_SINGLE_JUMP_METERS) {
+                // Keep the previous good fix so a one-off GPS spike is not added to distance.
                 return
             }
+            if (delta >= MIN_DISTANCE_STEP_METERS) acceptedDistance = delta
         }
-        lastLocation = location
-        points.add(RidePoint(location.latitude, location.longitude, location.time, if (location.hasAltitude()) location.altitude else 0.0))
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat(KEY_DISTANCE, distanceMeters.toFloat()).apply()
+
+        lastLocation = Location(location)
+        distanceMeters += acceptedDistance
+
+        // Keep useful route points and reduce stationary GPS jitter.
+        if (previous == null || acceptedDistance >= MIN_DISTANCE_STEP_METERS) {
+            points.add(RidePoint(location.latitude, location.longitude, location.time,
+                if (location.hasAltitude()) location.altitude else 0.0))
+        }
+
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putFloat(KEY_DISTANCE, distanceMeters.toFloat()).apply()
         broadcastUpdate()
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID,
-            notification("Distance " + (distanceMeters / 1000.0).format(2) + " km"))
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(
+            NOTIFICATION_ID, notification("Distance " + (distanceMeters / 1000.0).format(2) + " km"))
     }
 
     private fun broadcastUpdate() {
@@ -172,6 +192,12 @@ class RideTrackingService : Service(), LocationListener {
         const val KEY_FINISHED = "finished"
         const val CHANNEL_ID = "ride_tracking"
         const val NOTIFICATION_ID = 101
+        private const val MAX_ACCURACY_METERS = 30f
+        private const val MAX_LOCATION_AGE_MS = 20_000L
+        private const val MAX_CYCLING_SPEED_MPS = 12.0
+        private const val GPS_JUMP_TOLERANCE_METERS = 12.0
+        private const val MAX_SINGLE_JUMP_METERS = 250.0
+        private const val MIN_DISTANCE_STEP_METERS = 2.5
     }
 }
 
