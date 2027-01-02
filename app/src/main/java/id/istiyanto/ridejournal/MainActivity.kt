@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.text.SimpleDateFormat
@@ -371,6 +372,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
     var tagsText by remember(selected) { mutableStateOf(selected?.tags?.joinToString(", ") ?: "") }
     var photos by remember(selected) { mutableStateOf(selected?.photoPaths ?: emptyList()) }
     var cameraOutputPath by remember { mutableStateOf<String?>(null) }
+    var previewPhoto by remember { mutableStateOf<String?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val path = cameraOutputPath
         if (success && path != null) photos = (photos + path).distinct()
@@ -472,15 +474,35 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                     Text("No photos yet. Choose photos from your gallery or camera.", color = Muted, fontSize = 12.sp)
                 }
             } else {
-                photos.forEachIndexed { index, path ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-                            update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
-                            modifier = Modifier.size(104.dp).clip(RoundedCornerShape(12.dp)))
-                        Text("Photo ${index + 1}", color = Muted, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) { Text("Remove", color = Color(0xFFB3261E)) }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    photos.forEachIndexed { index, path ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box {
+                                AndroidView(
+                                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                                    update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
+                                    modifier = Modifier.size(116.dp).clip(RoundedCornerShape(12.dp)).clickable { previewPhoto = path }
+                                )
+                                Surface(
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).clickable {
+                                        photos = photos.filterIndexed { i, _ -> i != index }
+                                    },
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.68f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("×", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Text("Photo ${index + 1}", color = Muted, fontSize = 11.sp)
+                        }
                     }
                 }
+                Text("Tap a photo to view it full screen. Tap × to remove it.", color = Muted, fontSize = 11.sp)
             }
             OutlinedButton(onClick = {
                 val shareText = listOf("Ride Journal", dateLabel(selected!!.startedAt), title, place, note).filter { it.isNotBlank() }.joinToString("\n")
@@ -496,6 +518,29 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 refresh()
                 selected = null
             }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SAVE JOURNAL") }
+        }
+        }
+    }
+    previewPhoto?.let { path ->
+        Dialog(onDismissRequest = { previewPhoto = null }) {
+            Box(
+                Modifier.fillMaxWidth().fillMaxHeight(0.82f)
+                    .background(Color.Black, RoundedCornerShape(16.dp))
+                    .clickable { previewPhoto = null },
+                contentAlignment = Alignment.Center
+            ) {
+                AndroidView(
+                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+                    update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                )
+                Text(
+                    "TAP ANYWHERE TO CLOSE",
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 10.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                )
+            }
         }
     }
 }
