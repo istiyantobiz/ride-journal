@@ -77,10 +77,18 @@ class RideTrackingService : Service(), LocationListener {
             val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val coarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             if (!fine && !coarse) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
-            if (fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER))
+            // Prefer GPS when fine location is available. Do not mix GPS and
+            // network fixes in the same ride: provider hand-offs can create
+            // artificial jumps and inconsistent distance measurements.
+            val gpsAvailable = fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            if (gpsAvailable) {
                 locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 2f, this)
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))
+            } else if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                // Coarse-only permission or GPS disabled: use network as a fallback.
                 locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 5f, this)
+            } else {
+                pauseRide()
+            }
         } catch (_: SecurityException) { pauseRide() }
     }
 
