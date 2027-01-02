@@ -54,7 +54,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -195,7 +195,7 @@ private fun RideJournalApp(
         Scaffold(containerColor = Canvas, bottomBar = {
             NavigationBar(containerColor = Color.White) {
                 val labels = listOf("Home", "Map", "Ride", "Journal", "Calendar", "Awards", "Profile")
-                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.CalendarMonth, Icons.Default.EmojiEvents, Icons.Default.Person)
+                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.CalendarMonth, Icons.Default.Star, Icons.Default.Person)
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i; selectedRide = null }, icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 10.sp) })
                 }
