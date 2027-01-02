@@ -569,36 +569,64 @@ private fun activeRidePoints(context: Context, revision: Int): List<RidePoint> {
 @Composable
 private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean, refresh: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val ridesWithRoute = remember(history) { history.filter { it.points.size >= 2 } }
+    val routes = remember(history) { history.filter { it.points.size >= 2 } }
+    val prefs = remember { context.getSharedPreferences("ride_route_library", Context.MODE_PRIVATE) }
+    var favoriteIds by remember { mutableStateOf(prefs.getStringSet("favorite_route_ids", emptySet())?.toSet() ?: emptySet()) }
+    var plannedId by remember { mutableStateOf(prefs.getLong("planned_route_id", -1L).takeIf { it > 0L }) }
+    var selectedId by remember(routes, plannedId) {
+        mutableStateOf(routes.firstOrNull { it.id == plannedId }?.id ?: routes.firstOrNull()?.id)
+    }
+    val ride = routes.firstOrNull { it.id == selectedId } ?: routes.firstOrNull()
+    val favorites = routes.filter { favoriteIds.contains(it.id.toString()) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            try {
-                val imported = context.contentResolver.openInputStream(uri)?.use { GpxImporter.import(context, it) } ?: false
-                Toast.makeText(context, if (imported) "GPX route imported successfully." else "The GPX file does not contain enough route points.", Toast.LENGTH_LONG).show()
-                if (imported) refresh()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Unable to read GPX: " + e.message, Toast.LENGTH_LONG).show()
-            }
+        if (uri != null) try {
+            val imported = context.contentResolver.openInputStream(uri)?.use { GpxImporter.import(context, it) } ?: false
+            Toast.makeText(context, if (imported) "GPX route imported into your route library." else "The GPX file does not contain enough route points.", Toast.LENGTH_LONG).show()
+            if (imported) refresh()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Unable to read GPX: " + e.message, Toast.LENGTH_LONG).show()
         }
     }
-    var selectedId by remember(ridesWithRoute) { mutableStateOf(ridesWithRoute.firstOrNull()?.id) }
-    val ride = ridesWithRoute.firstOrNull { it.id == selectedId } ?: ridesWithRoute.firstOrNull()
     val gpxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri != null && ride != null) {
-            val track = ride.points.joinToString("\n") { p ->
-                "<trkpt lat=\"\u0024{p.lat}\" lon=\"\u0024{p.lon}\"><ele>\u0024{p.altitude}</ele><time>\u0024{java.time.Instant.ofEpochMilli(p.time)}</time></trkpt>"
-            }
-            val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ride Journal\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Ride Journal</name><trkseg>\u0024track</trkseg></trk></gpx>"
-            context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
+            try {
+                val track = ride.points.joinToString("\n") { p ->
+                    "<trkpt lat=\"${p.lat}\" lon=\"${p.lon}\"><ele>${p.altitude}</ele><time>${java.time.Instant.ofEpochMilli(p.time)}</time></trkpt>"
+                }
+                val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ride Journal\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>${ride.title.ifBlank { "Ride Journal route" }}</name><trkseg>$track</trkseg></trk></gpx>"
+                context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
+                Toast.makeText(context, "GPX route exported.", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) { Toast.makeText(context, "GPX export failed: " + e.message, Toast.LENGTH_LONG).show() }
         }
     }
     val routePoints = remember(ride) { ride?.points?.map { GeoPoint(it.lat, it.lon) } ?: emptyList() }
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("RIDE MAP", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("ROUTE LIBRARY", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPORT GPX") }
         }
-        if (active) Text("GPS is recording. The route is based on recorded GPS points and may differ slightly from the road.", color = Color(0xFF36854A), fontSize = 12.sp)
+        Text("Choose a previous ride, keep it as a favorite, or set it as your next ride plan.", color = Muted, fontSize = 12.sp)
+        if (routes.isNotEmpty()) {
+            Text("AVAILABLE ROUTES", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                routes.forEach { item ->
+                    FilterChip(
+                        selected = selectedId == item.id,
+                        onClick = { selectedId = item.id },
+                        label = { Text(item.title.ifBlank { dateLabel(item.startedAt).substringBefore(" •") }, maxLines = 1) }
+                    )
+                }
+            }
+        }
+        if (favorites.isNotEmpty()) {
+            Text("FAVORITE ROUTES", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                favorites.forEach { item ->
+                    AssistChip(onClick = { selectedId = item.id }, label = { Text(item.title.ifBlank { dateLabel(item.startedAt).substringBefore(" •") }) })
+                }
+            }
+        }
+        if (active) Text("GPS is recording. The route shown below is a saved route preview.", color = Color(0xFF36854A), fontSize = 12.sp)
         AndroidView(
             factory = { ctx ->
                 Configuration.getInstance().userAgentValue = ctx.packageName
@@ -613,24 +641,15 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             update = { map ->
                 map.overlays.clear()
                 if (routePoints.size >= 2) {
-                    val line = Polyline(map).apply {
+                    map.overlays.add(Polyline(map).apply {
                         setPoints(routePoints)
                         outlinePaint.color = android.graphics.Color.rgb(22, 131, 74)
                         outlinePaint.strokeWidth = 10f
-                    }
-                    map.overlays.add(line)
-                    map.overlays.add(Marker(map).apply {
-                        position = routePoints.first()
-                        title = "Start"
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                     })
-                    map.overlays.add(Marker(map).apply {
-                        position = routePoints.last()
-                        title = "Finish"
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                    })
-                    map.controller.setCenter(routePoints.first())
-                    map.controller.setZoom(15.0)
+                    map.overlays.add(Marker(map).apply { position = routePoints.first(); title = "Start"; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM) })
+                    map.overlays.add(Marker(map).apply { position = routePoints.last(); title = "Finish"; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM) })
+                    val bounds = org.osmdroid.util.BoundingBox(routePoints.maxOf { it.latitude }, routePoints.maxOf { it.longitude }, routePoints.minOf { it.latitude }, routePoints.minOf { it.longitude })
+                    map.post { map.zoomToBoundingBox(bounds, true, 42) }
                 } else {
                     map.controller.setCenter(GeoPoint(-7.7956, 110.3695))
                     map.controller.setZoom(13.0)
@@ -640,11 +659,32 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp))
         )
         if (ride != null) {
+            Text(ride.title.ifBlank { dateLabel(ride.startedAt) }, color = Ink, fontWeight = FontWeight.Bold)
             Text(String.format(Locale.US, "%.2f km • %d GPS points", ride.distanceMeters / 1000, ride.points.size), color = Muted, fontSize = 12.sp)
-            OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-\u0024{ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EXPORT GPX ROUTE") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val key = ride.id.toString()
+                        favoriteIds = if (favoriteIds.contains(key)) favoriteIds - key else favoriteIds + key
+                        prefs.edit().putStringSet("favorite_route_ids", favoriteIds).apply()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (favoriteIds.contains(ride.id.toString())) "★ FAVORITED" else "☆ FAVORITE") }
+                Button(
+                    onClick = {
+                        plannedId = ride.id
+                        prefs.edit().putLong("planned_route_id", ride.id).apply()
+                        Toast.makeText(context, "Route saved as your next ride plan.", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink)
+                ) { Text(if (plannedId == ride.id) "✓ PLANNED" else "USE THIS ROUTE") }
+            }
+            OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EXPORT GPX ROUTE") }
         } else {
-            Text("Map data provided by OpenStreetMap. Your recorded routes will appear here.", color = Muted, fontSize = 13.sp)
+            Text("No saved GPS routes yet. Record a ride or import a GPX file to build your route library.", color = Muted, fontSize = 13.sp)
         }
+        Text("Route previews use recorded GPS points. A planned route is a saved reference; turn-by-turn navigation is not provided.", color = Muted, fontSize = 10.sp)
     }
 }
 
