@@ -312,7 +312,7 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             Text("RIDE MAP", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPORT GPX") }
         }
-        if (active) Text("GPS is recording. The complete route will be available when the ride is finished.", color = Color(0xFF36854A), fontSize = 12.sp)
+        if (active) Text("GPS is recording. The route is based on recorded GPS points and may differ slightly from the road.", color = Color(0xFF36854A), fontSize = 12.sp)
         AndroidView(
             factory = { ctx ->
                 Configuration.getInstance().userAgentValue = ctx.packageName
