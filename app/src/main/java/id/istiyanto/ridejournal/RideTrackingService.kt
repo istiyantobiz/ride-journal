@@ -82,10 +82,10 @@ class RideTrackingService : Service(), LocationListener {
             // artificial jumps and inconsistent distance measurements.
             val gpsAvailable = fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
             if (gpsAvailable) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 2f, this)
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 1f, this)
             } else if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 // Coarse-only permission or GPS disabled: use network as a fallback.
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 5f, this)
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 3f, this)
             } else {
                 pauseRide()
             }
@@ -121,7 +121,7 @@ class RideTrackingService : Service(), LocationListener {
         // Reject stale or low-quality fixes before they can distort the route.
         val ageMs = System.currentTimeMillis() - location.time
         if (ageMs > MAX_LOCATION_AGE_MS || ageMs < -5_000L) return
-        if (location.hasAccuracy() && location.accuracy > MAX_ACCURACY_METERS) return
+        if (!location.hasAccuracy() || location.accuracy > MAX_ACCURACY_METERS) return
 
         val previous = lastLocation
         var acceptedDistance = 0.0
@@ -143,7 +143,8 @@ class RideTrackingService : Service(), LocationListener {
         distanceMeters += acceptedDistance
 
         // Keep useful route points and reduce stationary GPS jitter.
-        if (previous == null || acceptedDistance >= MIN_DISTANCE_STEP_METERS) {
+        if (previous == null || (acceptedDistance >= MIN_DISTANCE_STEP_METERS &&
+                (acceptedDistance >= ROUTE_POINT_DISTANCE_METERS || location.time - previous.time >= ROUTE_POINT_INTERVAL_MS))) {
             points.add(RidePoint(location.latitude, location.longitude, location.time,
                 if (location.hasAltitude()) location.altitude else 0.0))
         }
@@ -265,12 +266,14 @@ class RideTrackingService : Service(), LocationListener {
         const val KEY_FINISHED = "finished"
         const val CHANNEL_ID = "ride_tracking"
         const val NOTIFICATION_ID = 101
-        private const val MAX_ACCURACY_METERS = 30f
+        private const val MAX_ACCURACY_METERS = 25f
         private const val MAX_LOCATION_AGE_MS = 20_000L
         private const val MAX_CYCLING_SPEED_MPS = 12.0
         private const val GPS_JUMP_TOLERANCE_METERS = 12.0
         private const val MAX_SINGLE_JUMP_METERS = 250.0
-        private const val MIN_DISTANCE_STEP_METERS = 2.5
+        private const val MIN_DISTANCE_STEP_METERS = 1.5
+        private const val ROUTE_POINT_DISTANCE_METERS = 4.0
+        private const val ROUTE_POINT_INTERVAL_MS = 5_000L
     }
 }
 
