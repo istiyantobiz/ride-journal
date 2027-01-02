@@ -308,7 +308,7 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("MOVING TIME", formatDuration(stats.movingSeconds), Modifier.weight(1f))
-            MetricCard("ELAPSED TIME", formatDuration(ride.durationSeconds), Modifier.weight(1f))
+            MetricCard("ELAPSED TIME", formatDuration(stats.elapsedSeconds), Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("AVG. SPEED", String.format(Locale.US, "%.1f km/h", stats.averageSpeedKmh), Modifier.weight(1f))
@@ -389,7 +389,7 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
 
 
 private data class RideStats(
-    val movingSeconds: Long, val averageSpeedKmh: Double, val maxSpeedKmh: Double,
+    val movingSeconds: Long, val elapsedSeconds: Long, val averageSpeedKmh: Double, val maxSpeedKmh: Double,
     val elevationGainMeters: Double, val segmentSpeedsKmh: List<Float>, val elevationsMeters: List<Float>
 )
 
@@ -416,7 +416,8 @@ private fun calculateRideStats(ride: RideRecord): RideStats {
         if (a.altitude > -100.0 && b.altitude > -100.0 && climb > 1.0 && climb < 30.0) gain += climb
     }
     val average = if (movingSeconds > 0) ride.distanceMeters / 1000.0 / (movingSeconds / 3600.0) else 0.0
-    return RideStats(movingSeconds, average, maxSpeed, gain, speeds, elevations)
+    val elapsed = if (ride.points.size >= 2) ((ride.points.last().time - ride.points.first().time) / 1000L).coerceAtLeast(ride.durationSeconds) else ride.durationSeconds
+    return RideStats(movingSeconds, elapsed, average, maxSpeed, gain, speeds, elevations)
 }
 
 @Composable
