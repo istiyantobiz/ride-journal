@@ -13,6 +13,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 
 class RideTrackingService : Service(), LocationListener {
@@ -24,6 +26,19 @@ class RideTrackingService : Service(), LocationListener {
     private var accumulatedSeconds = 0L
     private var segmentStartedAt = 0L
     private var paused = false
+    private var pendingDistanceMeters = 0.0
+    private var currentSpeedKmh = 0.0
+    private var lastSpeedUpdateAt = 0L
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            if (startedAt > 0L) {
+                if (System.currentTimeMillis() - lastSpeedUpdateAt > SPEED_STALE_MS) currentSpeedKmh = 0.0
+                broadcastUpdate()
+                ticker.postDelayed(this, 1000L)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -43,6 +58,7 @@ class RideTrackingService : Service(), LocationListener {
                     segmentStartedAt = System.currentTimeMillis()
                     startForeground(NOTIFICATION_ID, notification("Restoring ride tracking…"))
                     requestLocations()
+                    ticker.removeCallbacks(tick); ticker.postDelayed(tick, 1000L)
                     broadcastUpdate()
                 } else {
                     startForeground(NOTIFICATION_ID, notification("Ride paused"))
@@ -68,6 +84,7 @@ class RideTrackingService : Service(), LocationListener {
         segmentStartedAt = System.currentTimeMillis()
         startForeground(NOTIFICATION_ID, notification("Preparing GPS…"))
         requestLocations()
+        ticker.removeCallbacks(tick); ticker.postDelayed(tick, 1000L)
         saveActiveRide()
         broadcastUpdate()
     }
@@ -96,6 +113,8 @@ class RideTrackingService : Service(), LocationListener {
         if (startedAt == 0L || paused) return
         accumulatedSeconds += ((System.currentTimeMillis() - segmentStartedAt) / 1000L).coerceAtLeast(0)
         paused = true
+        currentSpeedKmh = 0.0
+        ticker.removeCallbacks(tick)
         try { locationManager.removeUpdates(this) } catch (_: Exception) {}
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, true).commit()
         saveActiveRide()
@@ -109,6 +128,8 @@ class RideTrackingService : Service(), LocationListener {
         paused = false
         segmentStartedAt = System.currentTimeMillis()
         lastLocation = null
+        pendingDistanceMeters = 0.0
+        ticker.removeCallbacks(tick); ticker.postDelayed(tick, 1000L)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, false).commit()
         saveActiveRide()
         requestLocations()
@@ -136,11 +157,24 @@ class RideTrackingService : Service(), LocationListener {
                 // Keep the previous good fix so a one-off GPS spike is not added to distance.
                 return
             }
-            if (delta >= MIN_DISTANCE_STEP_METERS) acceptedDistance = delta
+            // Accumulate small movements so they are not discarded on every GPS fix.
+            pendingDistanceMeters += delta
+            if (pendingDistanceMeters >= MIN_DISTANCE_STEP_METERS) {
+                acceptedDistance = pendingDistanceMeters
+                pendingDistanceMeters = 0.0
+            }
         }
 
         lastLocation = Location(location)
         distanceMeters += acceptedDistance
+        currentSpeedKmh = when {
+            location.hasSpeed() && location.speed.isFinite() && location.speed >= 0f ->
+                (location.speed * 3.6).coerceAtMost(MAX_CYCLING_SPEED_MPS * 3.6)
+            previous != null && location.time > previous.time ->
+                (previous.distanceTo(location) / ((location.time - previous.time) / 1000.0) * 3.6).coerceIn(0.0, MAX_CYCLING_SPEED_MPS * 3.6)
+            else -> 0.0
+        }
+        lastSpeedUpdateAt = System.currentTimeMillis()
 
         // Keep useful route points and reduce stationary GPS jitter.
         if (previous == null || (acceptedDistance >= MIN_DISTANCE_STEP_METERS &&
@@ -162,13 +196,16 @@ class RideTrackingService : Service(), LocationListener {
         sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName)
             .putExtra(KEY_DISTANCE, distanceMeters).putExtra(KEY_DURATION, elapsed)
             .putExtra(KEY_PAUSED, paused).putExtra(KEY_POINT_COUNT, points.size)
-            .putExtra(KEY_GPS_ACCURACY, lastLocation?.accuracy ?: -1f))
+            .putExtra(KEY_GPS_ACCURACY, lastLocation?.accuracy ?: -1f)
+            .putExtra(KEY_SPEED_KMH, currentSpeedKmh))
     }
 
     private fun finishRide() {
         if (startedAt == 0L) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
         if (!paused) accumulatedSeconds += ((System.currentTimeMillis() - segmentStartedAt) / 1000L).coerceAtLeast(0)
         try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        ticker.removeCallbacks(tick)
+        currentSpeedKmh = 0.0
         val avg = if (accumulatedSeconds > 0) (distanceMeters / 1000.0) / (accumulatedSeconds / 3600.0) else 0.0
         if (points.isNotEmpty() && distanceMeters > 0) {
             RideStore.save(this, RideRecord(startedAt, startedAt, accumulatedSeconds, distanceMeters, avg, points.toList()))
@@ -241,6 +278,7 @@ class RideTrackingService : Service(), LocationListener {
 
     override fun onDestroy() {
         try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        ticker.removeCallbacks(tick)
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
@@ -263,6 +301,7 @@ class RideTrackingService : Service(), LocationListener {
         const val KEY_RIDE_COUNT = "ride_count"
         const val KEY_POINT_COUNT = "point_count"
         const val KEY_GPS_ACCURACY = "gps_accuracy"
+        const val KEY_SPEED_KMH = "speed_kmh"
         const val KEY_FINISHED = "finished"
         const val CHANNEL_ID = "ride_tracking"
         const val NOTIFICATION_ID = 101
@@ -274,6 +313,7 @@ class RideTrackingService : Service(), LocationListener {
         private const val MIN_DISTANCE_STEP_METERS = 1.5
         private const val ROUTE_POINT_DISTANCE_METERS = 4.0
         private const val ROUTE_POINT_INTERVAL_MS = 5_000L
+        private const val SPEED_STALE_MS = 5_000L
     }
 }
 
