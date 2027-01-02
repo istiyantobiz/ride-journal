@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.content.FileProvider
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -386,22 +385,6 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
         } catch (e: Exception) {
             Toast.makeText(context, "Unable to open camera: " + e.message, Toast.LENGTH_LONG).show()
         }
-    }
-    var cameraOutputPath by remember { mutableStateOf<String?>(null) }
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        val path = cameraOutputPath
-        if (success && path != null) photos = (photos + path).distinct()
-        else if (path != null) File(path).delete()
-        cameraOutputPath = null
-    }
-    fun capturePhoto() {
-        try {
-            val dir = File(context.filesDir, "ride_photos").apply { mkdirs() }
-            val photo = File(dir, "ride_camera_" + System.currentTimeMillis() + ".jpg")
-            cameraOutputPath = photo.absolutePath
-            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", photo)
-            cameraLauncher.launch(uri)
-        } catch (e: Exception) { Toast.makeText(context, "Unable to open camera: " + e.message, Toast.LENGTH_LONG).show() }
     }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val copied = uris.mapNotNull { uri ->
