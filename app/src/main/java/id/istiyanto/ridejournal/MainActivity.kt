@@ -16,6 +16,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import java.io.FileOutputStream
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.ContentScale
@@ -293,7 +294,8 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
         }
     }
     val shareText = "Ride Journal • ${dateLabel(ride.startedAt)}\nDistance: ${String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000)}\nDuration: ${formatDuration(ride.durationSeconds)}\nAverage speed: ${String.format(Locale.US, "%.1f km/h", ride.averageSpeedKmh)}\nGPS points: ${ride.points.size}\n\nTracked with Ride Journal."
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val stats = calculateRideStats(ride)
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         TextButton(onClick = onBack) { Text("← Back to rides") }
         Text("RIDE DETAILS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text(dateLabel(ride.startedAt), color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -305,13 +307,21 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("DURATION", formatDuration(ride.durationSeconds))
-            MetricCard("AVG. SPEED", String.format(Locale.US, "%.1f km/h", ride.averageSpeedKmh))
+            MetricCard("MOVING TIME", formatDuration(stats.movingSeconds), Modifier.weight(1f))
+            MetricCard("ELAPSED TIME", formatDuration(ride.durationSeconds), Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("GPS POINTS", ride.points.size.toString())
-            MetricCard("START TIME", SimpleDateFormat("HH:mm", Locale.US).format(Date(ride.startedAt)))
+            MetricCard("AVG. SPEED", String.format(Locale.US, "%.1f km/h", stats.averageSpeedKmh), Modifier.weight(1f))
+            MetricCard("MAX SPEED", String.format(Locale.US, "%.1f km/h", stats.maxSpeedKmh), Modifier.weight(1f))
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("ELEVATION GAIN", String.format(Locale.US, "%.0f m", stats.elevationGainMeters), Modifier.weight(1f))
+            MetricCard("GPS POINTS", ride.points.size.toString(), Modifier.weight(1f))
+        }
+        Text("SPEED PROFILE", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        RideLineChart(stats.segmentSpeedsKmh, Color(0xFF16834A), "km/h")
+        Text("ELEVATION PROFILE", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        RideLineChart(stats.elevationsMeters, Color(0xFFE39A27), "m")
         Text("GPS ROUTE", color = Ink, fontWeight = FontWeight.Bold)
         Text(if (ride.points.isEmpty()) "No GPS points were recorded for this ride." else "${ride.points.size} GPS points saved and available for GPX export.", color = Muted, fontSize = 13.sp)
         if (ride.points.size >= 2) {
@@ -354,7 +364,6 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
                 )
             }
         }
-        Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Text("EXPORT GPX FILE")
         }
@@ -374,6 +383,67 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
             }
         }, modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink)) {
             Text("SHARE RIDE CARD", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+
+private data class RideStats(
+    val movingSeconds: Long, val averageSpeedKmh: Double, val maxSpeedKmh: Double,
+    val elevationGainMeters: Double, val segmentSpeedsKmh: List<Float>, val elevationsMeters: List<Float>
+)
+
+private fun calculateRideStats(ride: RideRecord): RideStats {
+    var movingSeconds = 0L
+    var maxSpeed = 0.0
+    val speeds = mutableListOf<Float>()
+    val elevations = ride.points.map { it.altitude.toFloat() }.filter { it.isFinite() && it > -500f && it < 9000f }
+    var gain = 0.0
+    for (i in 1 until ride.points.size) {
+        val a = ride.points[i - 1]
+        val b = ride.points[i]
+        val seconds = (b.time - a.time) / 1000.0
+        if (seconds <= 0.0 || seconds > 60.0) continue
+        val result = FloatArray(1)
+        android.location.Location.distanceBetween(a.lat, a.lon, b.lat, b.lon, result)
+        val speed = result[0].toDouble() / seconds * 3.6
+        if (speed.isFinite() && speed <= 90.0) {
+            speeds.add(speed.toFloat())
+            if (speed > maxSpeed) maxSpeed = speed
+            if (speed >= 3.0) movingSeconds += seconds.toLong()
+        }
+        val climb = b.altitude - a.altitude
+        if (a.altitude > -100.0 && b.altitude > -100.0 && climb > 1.0 && climb < 30.0) gain += climb
+    }
+    val average = if (movingSeconds > 0) ride.distanceMeters / 1000.0 / (movingSeconds / 3600.0) else 0.0
+    return RideStats(movingSeconds, average, maxSpeed, gain, speeds, elevations)
+}
+
+@Composable
+private fun RideLineChart(values: List<Float>, lineColor: Color, unit: String) {
+    val safe = values.filter { it.isFinite() }
+    if (safe.size < 2) {
+        Text("Not enough GPS samples to draw this chart yet.", color = Muted, fontSize = 12.sp)
+        return
+    }
+    val low = safe.minOrNull() ?: 0f
+    val high = safe.maxOrNull() ?: 1f
+    val range = (high - low).coerceAtLeast(1f)
+    Card(Modifier.fillMaxWidth().height(150.dp), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(String.format(Locale.US, "%.1f %s", high, unit), color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text(String.format(Locale.US, "%.1f %s", low, unit), color = Muted, fontSize = 10.sp)
+            }
+            Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                val points = safe.mapIndexed { index, value ->
+                    androidx.compose.ui.geometry.Offset(
+                        2f + (size.width - 4f) * index / (safe.size - 1).toFloat(),
+                        size.height - 5f - ((value - low) / range) * (size.height - 10f)
+                    )
+                }
+                for (i in 0 until points.lastIndex) drawLine(lineColor, points[i], points[i + 1], strokeWidth = 4f)
+            }
         }
     }
 }
