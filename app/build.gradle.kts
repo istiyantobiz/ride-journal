@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val rideKeystorePath = System.getenv("RIDE_KEYSTORE_PATH")
+val rideKeystorePassword = System.getenv("RIDE_KEYSTORE_PASSWORD")
+val rideKeyAlias = System.getenv("RIDE_KEY_ALIAS")
+
 android {
     namespace = "id.istiyanto.ridejournal"
     compileSdk = 35
@@ -14,6 +18,31 @@ android {
         targetSdk = 35
         versionCode = 5
         versionName = "0.5.0"
+    }
+
+    signingConfigs {
+        if (!rideKeystorePath.isNullOrBlank() &&
+            !rideKeystorePassword.isNullOrBlank() &&
+            !rideKeyAlias.isNullOrBlank()
+        ) {
+            create("persistent") {
+                storeFile = file(rideKeystorePath)
+                storePassword = rideKeystorePassword
+                keyAlias = rideKeyAlias
+                keyPassword = rideKeystorePassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (!rideKeystorePath.isNullOrBlank() &&
+                !rideKeystorePassword.isNullOrBlank() &&
+                !rideKeyAlias.isNullOrBlank()
+            ) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
+        }
     }
 
     compileOptions {
