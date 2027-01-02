@@ -240,6 +240,46 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
         }
         Text("GPS ROUTE", color = Ink, fontWeight = FontWeight.Bold)
         Text(if (ride.points.isEmpty()) "No GPS points were recorded for this ride." else "${ride.points.size} GPS points saved and available for GPX export.", color = Muted, fontSize = 13.sp)
+        if (ride.points.size >= 2) {
+            Card(Modifier.fillMaxWidth().height(250.dp), shape = RoundedCornerShape(18.dp)) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        Configuration.getInstance().userAgentValue = ctx.packageName
+                        MapView(ctx).apply {
+                            setTileSource(TileSourceFactory.MAPNIK)
+                            setMultiTouchControls(true)
+                            isTilesScaledToDpi = true
+                        }
+                    },
+                    update = { map ->
+                        map.overlays.clear()
+                        val route = ride.points.map { GeoPoint(it.lat, it.lon) }
+                        map.overlays.add(Polyline(map).apply {
+                            setPoints(route)
+                            outlinePaint.color = android.graphics.Color.rgb(22, 131, 74)
+                            outlinePaint.strokeWidth = 9f
+                        })
+                        map.overlays.add(Marker(map).apply {
+                            position = route.first()
+                            title = "Start"
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        })
+                        map.overlays.add(Marker(map).apply {
+                            position = route.last()
+                            title = "Finish"
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        })
+                        val bounds = org.osmdroid.util.BoundingBox(
+                            route.maxOf { it.latitude }, route.maxOf { it.longitude },
+                            route.minOf { it.latitude }, route.minOf { it.longitude }
+                        )
+                        map.post { map.zoomToBoundingBox(bounds, true, 48) }
+                        map.invalidate()
+                    }
+                )
+            }
+        }
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Text("EXPORT GPX FILE")
