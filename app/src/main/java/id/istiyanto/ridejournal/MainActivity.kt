@@ -331,11 +331,16 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
-                        Configuration.getInstance().userAgentValue = ctx.packageName
+                        Configuration.getInstance().load(ctx, android.preference.PreferenceManager.getDefaultSharedPreferences(ctx))
+                        Configuration.getInstance().userAgentValue = "RideJournal/1.0.8 (" + ctx.packageName + ")"
+                        Configuration.getInstance().isMapViewHardwareAccelerated = true
                         MapView(ctx).apply {
                             setTileSource(TileSourceFactory.MAPNIK)
+                            setUseDataConnection(true)
+                            minZoomLevel = 3.0
+                            maxZoomLevel = 19.0
                             setMultiTouchControls(true)
-                            isTilesScaledToDpi = true
+                            isTilesScaledToDpi = false
                         }
                     },
                     update = { map ->
@@ -498,11 +503,16 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
         Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color.White)) {
             AndroidView(
                 factory = { ctx ->
-                    Configuration.getInstance().userAgentValue = ctx.packageName
+                    Configuration.getInstance().load(ctx, android.preference.PreferenceManager.getDefaultSharedPreferences(ctx))
+                        Configuration.getInstance().userAgentValue = "RideJournal/1.0.8 (" + ctx.packageName + ")"
+                        Configuration.getInstance().isMapViewHardwareAccelerated = true
                     MapView(ctx).apply {
                         setTileSource(TileSourceFactory.MAPNIK)
+                            setUseDataConnection(true)
+                            minZoomLevel = 3.0
+                            maxZoomLevel = 19.0
                         setMultiTouchControls(true)
-                        isTilesScaledToDpi = true
+                        isTilesScaledToDpi = false
                         controller.setZoom(15.0)
                         controller.setCenter(GeoPoint(-7.7956, 110.3695))
                         setOnTouchListener { _, event ->
@@ -629,13 +639,18 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
         if (active) Text("GPS is recording. The route shown below is a saved route preview.", color = Color(0xFF36854A), fontSize = 12.sp)
         AndroidView(
             factory = { ctx ->
-                Configuration.getInstance().userAgentValue = ctx.packageName
+                Configuration.getInstance().load(ctx, android.preference.PreferenceManager.getDefaultSharedPreferences(ctx))
+                        Configuration.getInstance().userAgentValue = "RideJournal/1.0.8 (" + ctx.packageName + ")"
+                        Configuration.getInstance().isMapViewHardwareAccelerated = true
                 MapView(ctx).apply {
                     setTileSource(TileSourceFactory.MAPNIK)
+                            setUseDataConnection(true)
+                            minZoomLevel = 3.0
+                            maxZoomLevel = 19.0
                     setMultiTouchControls(true)
                     controller.setZoom(13.0)
                     controller.setCenter(GeoPoint(-7.7956, 110.3695))
-                    isTilesScaledToDpi = true
+                    isTilesScaledToDpi = false
                 }
             },
             update = { map ->
@@ -898,8 +913,13 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 Text("RIDE ROUTE", color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Card(Modifier.fillMaxWidth().height(190.dp), shape = RoundedCornerShape(16.dp)) {
                     AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
-                        Configuration.getInstance().userAgentValue = ctx.packageName
-                        MapView(ctx).apply { setTileSource(TileSourceFactory.MAPNIK); setMultiTouchControls(true); isTilesScaledToDpi = true }
+                        Configuration.getInstance().load(ctx, android.preference.PreferenceManager.getDefaultSharedPreferences(ctx))
+                        Configuration.getInstance().userAgentValue = "RideJournal/1.0.8 (" + ctx.packageName + ")"
+                        Configuration.getInstance().isMapViewHardwareAccelerated = true
+                        MapView(ctx).apply { setTileSource(TileSourceFactory.MAPNIK)
+                            setUseDataConnection(true)
+                            minZoomLevel = 3.0
+                            maxZoomLevel = 19.0; setMultiTouchControls(true); isTilesScaledToDpi = false }
                     }, update = { map ->
                         map.overlays.clear()
                         val route = selected!!.points.map { GeoPoint(it.lat, it.lon) }
