@@ -1,13 +1,9 @@
 <resources>
-    <style name="Theme.RideJournal.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FFF8E8</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="postSplashScreenTheme">@style/Theme.RideJournal</item>
-    </style>
     <style name="Theme.RideJournal" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#F28C28</item>
-        <item name="android:navigationBarColor">#F28C28</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#EAF7F8</item>
+        <item name="android:navigationBarColor">#087B50</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>
