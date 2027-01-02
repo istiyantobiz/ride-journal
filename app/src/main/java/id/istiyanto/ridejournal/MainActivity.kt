@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -164,6 +165,7 @@ private fun RideJournalApp(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var selectedRide by remember { mutableStateOf<RideRecord?>(null) }
+    var moreExpanded by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) try {
@@ -193,11 +195,45 @@ private fun RideJournalApp(
     }
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Green, background = Canvas, surface = Color.White)) {
         Scaffold(containerColor = Canvas, bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                val labels = listOf("Home", "Map", "Ride", "Journal", "Calendar", "Awards", "Profile")
-                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.CalendarMonth, Icons.Default.Star, Icons.Default.Person)
-                labels.forEachIndexed { i, label ->
-                    NavigationBarItem(selected = tab == i, onClick = { tab = i; selectedRide = null }, icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 10.sp) })
+            NavigationBar(containerColor = Color.White, tonalElevation = 6.dp) {
+                val mainItems = listOf(
+                    Triple("Home", Icons.Default.BikeScooter, 0),
+                    Triple("Map", Icons.Default.Map, 1),
+                    Triple("Ride", Icons.Default.BikeScooter, 2),
+                    Triple("Journal", Icons.Default.MenuBook, 3)
+                )
+                mainItems.forEach { (label, icon, destination) ->
+                    NavigationBarItem(
+                        selected = tab == destination,
+                        onClick = { tab = destination; selectedRide = null; moreExpanded = false },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                    )
+                }
+                Box {
+                    NavigationBarItem(
+                        selected = tab in 4..6,
+                        onClick = { moreExpanded = true; selectedRide = null },
+                        icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
+                        label = { Text("More", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                    )
+                    DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Calendar") },
+                            leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
+                            onClick = { tab = 4; moreExpanded = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Awards") },
+                            leadingIcon = { Icon(Icons.Default.Star, null) },
+                            onClick = { tab = 5; moreExpanded = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Profile") },
+                            leadingIcon = { Icon(Icons.Default.Person, null) },
+                            onClick = { tab = 6; moreExpanded = false }
+                        )
+                    }
                 }
             }
         }) { padding ->
