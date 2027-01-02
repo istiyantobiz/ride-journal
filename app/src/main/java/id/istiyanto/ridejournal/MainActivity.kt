@@ -165,7 +165,6 @@ private fun RideJournalApp(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var selectedRide by remember { mutableStateOf<RideRecord?>(null) }
-    var moreExpanded by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) try {
@@ -198,39 +197,17 @@ private fun RideJournalApp(
             NavigationBar(containerColor = Color.White, tonalElevation = 6.dp) {
                 val mainItems = listOf(
                     Triple("Home", Icons.Default.BikeScooter, 0),
-                    Triple("Map", Icons.Default.Map, 1),
-                    Triple("Ride", Icons.Default.BikeScooter, 2),
-                    Triple("Journal", Icons.Default.MenuBook, 3)
+                    Triple("Ride", Icons.Default.History, 2),
+                    Triple("Routes", Icons.Default.Map, 1),
+                    Triple("Journal", Icons.Default.MenuBook, 3),
+                    Triple("More", Icons.Default.MoreHoriz, 4)
                 )
                 mainItems.forEach { (label, icon, destination) ->
                     NavigationBarItem(
-                        selected = tab == destination,
-                        onClick = { tab = destination; selectedRide = null; moreExpanded = false },
+                        selected = if (destination == 4) tab >= 4 else tab == destination,
+                        onClick = { tab = destination; selectedRide = null },
                         icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
-                    )
-                }
-                NavigationBarItem(
-                    selected = tab in 4..6,
-                    onClick = { moreExpanded = !moreExpanded; selectedRide = null },
-                    icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
-                    label = { Text("More", fontSize = 11.sp, maxLines = 1, softWrap = false) }
-                )
-                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Calendar") },
-                        leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
-                        onClick = { tab = 4; moreExpanded = false }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Awards") },
-                        leadingIcon = { Icon(Icons.Default.Star, null) },
-                        onClick = { tab = 5; moreExpanded = false }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Profile") },
-                        leadingIcon = { Icon(Icons.Default.Person, null) },
-                        onClick = { tab = 6; moreExpanded = false }
+                        label = { Text(label, fontSize = 10.sp, maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -243,12 +220,57 @@ private fun RideJournalApp(
                     1 -> MapScreen(Modifier.padding(padding), history, active, refresh)
                     2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(context, revision), gpsAccuracy, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
-                    4 -> CalendarScreen(Modifier.padding(padding), history, { selectedRide = it })
-                    5 -> AchievementsScreen(Modifier.padding(padding), history)
-                    else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, { gpxImportLauncher.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/octet-stream")) })
+                    4 -> MoreScreen(Modifier.padding(padding), onCalendar = { tab = 5 }, onAchievements = { tab = 6 }, onProfile = { tab = 7 })
+                    5 -> MoreDestination(Modifier.padding(padding), "Calendar") { CalendarScreen(Modifier.fillMaxSize(), history, { selectedRide = it }) }
+                    6 -> MoreDestination(Modifier.padding(padding), "Achievements") { AchievementsScreen(Modifier.fillMaxSize(), history) }
+                    else -> MoreDestination(Modifier.padding(padding), "Profile & Data") {
+                        ProfileScreen(Modifier.fillMaxSize(), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, { gpxImportLauncher.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/octet-stream")) })
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MoreScreen(modifier: Modifier, onCalendar: () -> Unit, onAchievements: () -> Unit, onProfile: () -> Unit) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("MORE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("Explore Ride Journal", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Your rides, progress, bike and app data — all in one place.", color = Muted, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MoreFeatureCard("Calendar", "Your ride history", Icons.Default.CalendarMonth, onCalendar, Modifier.weight(1f))
+            MoreFeatureCard("Achievements", "Goals and badges", Icons.Default.Star, onAchievements, Modifier.weight(1f))
+        }
+        MoreFeatureCard("Profile & Data", "Statistics, bike garage, GPX import, backup and restore", Icons.Default.Person, onProfile, Modifier.fillMaxWidth())
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("RIDE JOURNAL", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Every Ride Has a Story. Capture the Journey, Keep the Memories.", color = Muted, fontSize = 12.sp)
+                Text("VERSION 1.1.1", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreFeatureCard(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier = modifier.heightIn(min = 116.dp).clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(38.dp).background(Color(0xFFEAF5E4), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Color(0xFF287747))
+            }
+            Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(description, color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun MoreDestination(modifier: Modifier, title: String, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxSize()) {
+        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 15.dp))
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 
@@ -1223,7 +1245,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         OutlinedButton(onClick = onImportGpx, modifier = Modifier.fillMaxWidth()) { Text("IMPORT GPX FILE") }
         Text("Import a GPX track from another cycling app or GPS device. The imported route will appear in your ride history.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Text("RIDE JOURNAL  •  VERSION 1.1.0", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("RIDE JOURNAL  •  VERSION 1.1.1", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
