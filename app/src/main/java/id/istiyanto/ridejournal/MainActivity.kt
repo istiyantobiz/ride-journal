@@ -366,8 +366,10 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         Configuration.getInstance().load(ctx, android.preference.PreferenceManager.getDefaultSharedPreferences(ctx))
-                        Configuration.getInstance().userAgentValue = "RideJournal/1.0.8 (" + ctx.packageName + ")"
+                        Configuration.getInstance().userAgentValue = "RideJournal/1.1.0 (" + ctx.packageName + ")"
                         Configuration.getInstance().isMapViewHardwareAccelerated = true
+                        Configuration.getInstance().tileFileSystemCacheMaxBytes = 100L * 1024L * 1024L
+                        Configuration.getInstance().tileFileSystemCacheTrimBytes = 80L * 1024L * 1024L
                         MapView(ctx).apply {
                             setTileSource(TileSourceFactory.MAPNIK)
                             setUseDataConnection(true)
@@ -858,6 +860,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
     var photos by remember(selected) { mutableStateOf(selected?.photoPaths ?: emptyList()) }
     var cameraOutputPath by remember { mutableStateOf<String?>(null) }
     var previewPhoto by remember { mutableStateOf<String?>(null) }
+    var showDeleteRideConfirm by remember { mutableStateOf(false) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val path = cameraOutputPath
         if (success && path != null) photos = (photos + path).distinct()
@@ -1066,6 +1069,34 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 refresh()
                 selected = null
             }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SAVE JOURNAL") }
+            OutlinedButton(
+                onClick = { showDeleteRideConfirm = true },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB3261E))
+            ) { Text("DELETE RIDE & JOURNAL") }
+            if (showDeleteRideConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteRideConfirm = false },
+                    title = { Text("Delete this ride?") },
+                    text = { Text("This permanently removes the ride record, its journal details, and its route from Ride Journal. Photos stored for this ride will also be deleted.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val rideToDelete = selected
+                            if (rideToDelete != null) {
+                                RideStore.delete(context, rideToDelete.id)
+                                rideToDelete.photoPaths.forEach { path -> runCatching { File(path).delete() } }
+                                refresh()
+                            }
+                            showDeleteRideConfirm = false
+                            selected = null
+                            Toast.makeText(context, "Ride and journal deleted.", Toast.LENGTH_SHORT).show()
+                        }) { Text("DELETE", color = Color(0xFFB3261E)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteRideConfirm = false }) { Text("CANCEL") }
+                    }
+                )
+            }
         }
     }
     previewPhoto?.let { path ->
