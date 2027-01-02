@@ -166,6 +166,19 @@ private fun RideJournalApp(
             refresh()
         } catch (e: Exception) { Toast.makeText(context, "Invalid backup file: " + e.message, Toast.LENGTH_LONG).show() }
     }
+    val gpxImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            val imported = context.contentResolver.openInputStream(uri)?.use { GpxImporter.import(context, it) } ?: false
+            if (imported) {
+                Toast.makeText(context, "GPX ride imported successfully.", Toast.LENGTH_LONG).show()
+                refresh()
+            } else {
+                Toast.makeText(context, "This GPX file has no usable route. At least two GPS points are required.", Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "Unable to import GPX: " + e.message, Toast.LENGTH_LONG).show()
+        }
+    }
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Green, background = Canvas, surface = Color.White)) {
         Scaffold(containerColor = Canvas, bottomBar = {
             NavigationBar(containerColor = Color.White) {
@@ -185,7 +198,7 @@ private fun RideJournalApp(
                     2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
                     4 -> CalendarScreen(Modifier.padding(padding), history, { selectedRide = it })
-                    else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) })
+                    else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, { gpxImportLauncher.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/octet-stream")) })
                 }
             }
         }
@@ -710,7 +723,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
 }
 
 @Composable
-private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBackup: () -> Unit, onRestore: () -> Unit) {
+private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBackup: () -> Unit, onRestore: () -> Unit, onImportGpx: () -> Unit) {
     val now = System.currentTimeMillis()
     val monthStart = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     val weekStart = Calendar.getInstance().apply {
@@ -805,6 +818,9 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("CREATE BACKUP (.ZIP)") }
         OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE FROM BACKUP") }
         Text("Backup includes ride history, GPS points, notes, and journal photos.", color = Muted, fontSize = 12.sp)
+        Text("IMPORT GPS ROUTE", color = Ink, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = onImportGpx, modifier = Modifier.fillMaxWidth()) { Text("IMPORT GPX FILE") }
+        Text("Import a GPX track from another cycling app or GPS device. The imported route will appear in your ride history.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         Text("RIDE JOURNAL  •  VERSION 0.5.0  •  BUILD 56", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
