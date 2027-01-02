@@ -319,8 +319,10 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             factory = { ctx ->
                 WebView(ctx).apply {
                     setBackgroundColor(android.graphics.Color.rgb(238, 242, 237))
-                    settings.javaScriptEnabled = false
+                    settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.loadsImagesAutomatically = true
                     settings.blockNetworkImage = false
                     webViewClient = WebViewClient()
