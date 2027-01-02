@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.FileProvider
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -70,7 +71,7 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) beginRide()
-        else Toast.makeText(this, "Izin lokasi diperlukan untuk merekam perjalanan.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(this, "Location permission is required to record your ride.", Toast.LENGTH_LONG).show()
     }
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -125,13 +126,13 @@ private fun RideJournalApp(
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) try {
             context.contentResolver.openOutputStream(uri)?.use { RideBackup.write(context, it) }
-            Toast.makeText(context, "Backup berhasil disimpan.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) { Toast.makeText(context, "Backup gagal: " + e.message, Toast.LENGTH_LONG).show() }
+            Toast.makeText(context, "Backup saved successfully.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(context, "Backup failed: " + e.message, Toast.LENGTH_LONG).show() }
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             val count = context.contentResolver.openInputStream(uri)?.use { RideBackup.restore(context, it) } ?: 0
-            Toast.makeText(context, "Restore berhasil: " + count + " perjalanan dipulihkan.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Restore completed: " + count + " rides restored.", Toast.LENGTH_LONG).show()
             refresh()
         } catch (e: Exception) { Toast.makeText(context, "File backup tidak valid: " + e.message, Toast.LENGTH_LONG).show() }
     }
@@ -183,13 +184,13 @@ private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Bo
             }
         }
         Text(if (active) "Your ride is in progress" else "Ready for your next ride?", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Catat rute GPS, simpan riwayat, dan tulis jurnal perjalanan langsung di perangkat.", color = Muted, fontSize = 14.sp)
+        Text("Track your route, save ride history, and write your cycling journal on your device.", color = Muted, fontSize = 14.sp)
         Button(onClick = if (active) openRide else onStart, modifier = Modifier.fillMaxWidth().height(56.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) {
             Icon(Icons.Default.BikeScooter, null); Spacer(Modifier.width(10.dp)); Text(if (active) "OPEN ACTIVE RIDE" else "START A RIDE", fontWeight = FontWeight.Bold)
         }
         Text("RECENT RIDES", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
-        if (history.isEmpty()) Text("Belum ada perjalanan tersimpan.", color = Muted)
+        if (history.isEmpty()) Text("No rides saved yet.", color = Muted)
         else history.take(3).forEach { RideRow(it) { onRideClick(it) } }
     }
 }
@@ -207,16 +208,16 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
             context.contentResolver.openOutputStream(uri)?.use { it.write(gpx.toByteArray()) }
         }
     }
-    val shareText = "Ride Journal • ${dateLabel(ride.startedAt)}\nJarak: ${String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000)}\nDurasi: ${formatDuration(ride.durationSeconds)}\nKecepatan rata-rata: ${String.format(Locale.US, "%.1f km/jam", ride.averageSpeedKmh)}\nTitik GPS: ${ride.points.size}\n\nDicatat dengan Ride Journal."
+    val shareText = "Ride Journal • ${dateLabel(ride.startedAt)}\nDistance: ${String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000)}\nDuration: ${formatDuration(ride.durationSeconds)}\nAverage speed: ${String.format(Locale.US, "%.1f km/h", ride.averageSpeedKmh)}\nGPS points: ${ride.points.size}\n\nTracked with Ride Journal."
     Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onBack) { Text("← Kembali ke riwayat") }
+        TextButton(onClick = onBack) { Text("← Back to rides") }
         Text("RIDE DETAILS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text(dateLabel(ride.startedAt), color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Card(colors = CardDefaults.cardColors(containerColor = Ink), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(22.dp)) {
                 Text("TOTAL DISTANCE", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(String.format(Locale.US, "%.2f km", ride.distanceMeters / 1000), color = Green, fontSize = 42.sp, fontWeight = FontWeight.Bold)
-                Text("Perjalanan tersimpan", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
+                Text("Ride saved", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -225,13 +226,13 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("GPS POINTS", ride.points.size.toString())
-            MetricCard("START TIME", SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(ride.startedAt)))
+            MetricCard("START TIME", SimpleDateFormat("HH:mm", Locale.US).format(Date(ride.startedAt)))
         }
-        Text("RUTE GPS", color = Ink, fontWeight = FontWeight.Bold)
-        Text(if (ride.points.isEmpty()) "Tidak ada titik GPS pada perjalanan ini." else "${ride.points.size} titik lokasi tersimpan dan dapat diekspor sebagai GPX.", color = Muted, fontSize = 13.sp)
+        Text("GPS ROUTE", color = Ink, fontWeight = FontWeight.Bold)
+        Text(if (ride.points.isEmpty()) "No GPS points were recorded for this ride." else "${ride.points.size} GPS points saved and available for GPX export.", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Text("EKSPOR FILE GPX")
+            Text("EXPORT GPX FILE")
         }
         Button(onClick = {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
@@ -260,7 +261,7 @@ private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, dis
         Text(formatDuration(duration), color = Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
         Text("ELAPSED TIME", color = Muted, fontSize = 10.sp)
         Spacer(Modifier.height(18.dp))
-        Text(if (!active) "Izinkan akses lokasi, lalu mulai bersepeda." else if (paused) "Pelacakan dijeda. Jarak tidak bertambah." else "GPS merekam lokasi di latar belakang.", color = Muted, fontSize = 13.sp)
+        Text(if (!active) "Allow location access, then start cycling." else if (paused) "Tracking is paused. Distance is not increasing." else "GPS is recording your location in the background.", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.weight(1f))
         if (!active) {
             Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) { Text("START RECORDING", fontWeight = FontWeight.Bold) }
@@ -283,10 +284,10 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
         if (uri != null) {
             try {
                 val imported = context.contentResolver.openInputStream(uri)?.use { GpxImporter.import(context, it) } ?: false
-                Toast.makeText(context, if (imported) "Rute GPX berhasil diimpor." else "File GPX tidak memiliki cukup titik rute.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, if (imported) "GPX route imported successfully." else "The GPX file does not contain enough route points.", Toast.LENGTH_LONG).show()
                 if (imported) refresh()
             } catch (e: Exception) {
-                Toast.makeText(context, "Gagal membaca GPX: " + e.message, Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Unable to read GPX: " + e.message, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -303,10 +304,10 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
     }
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("PETA PERJALANAN", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("RIDE MAP", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = { importLauncher.launch(arrayOf("application/gpx+xml", "application/gpx", "application/octet-stream", "text/xml")) }) { Text("IMPORT GPX") }
         }
-        if (active) Text("GPS sedang merekam. Rute lengkap akan tersedia setelah perjalanan diselesaikan.", color = Color(0xFF36854A), fontSize = 12.sp)
+        if (active) Text("GPS is recording. The complete route will be available when the ride is finished.", color = Color(0xFF36854A), fontSize = 12.sp)
         if (ride == null) {
             val html = """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -386,6 +387,22 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             Toast.makeText(context, "Unable to open camera: " + e.message, Toast.LENGTH_LONG).show()
         }
     }
+    var cameraOutputPath by remember { mutableStateOf<String?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val path = cameraOutputPath
+        if (success && path != null) photos = (photos + path).distinct()
+        else if (path != null) File(path).delete()
+        cameraOutputPath = null
+    }
+    fun capturePhoto() {
+        try {
+            val dir = File(context.filesDir, "ride_photos").apply { mkdirs() }
+            val photo = File(dir, "ride_camera_" + System.currentTimeMillis() + ".jpg")
+            cameraOutputPath = photo.absolutePath
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", photo)
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) { Toast.makeText(context, "Unable to open camera: " + e.message, Toast.LENGTH_LONG).show() }
+    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val copied = uris.mapNotNull { uri ->
             try {
@@ -399,14 +416,14 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("RIDE JOURNAL", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text("Simpan cerita dan foto dari setiap perjalanan.", color = Muted, fontSize = 13.sp)
+        Text("Save stories and photos from every ride.", color = Muted, fontSize = 13.sp)
         if (selected == null) {
-            if (history.isEmpty()) Text("Jurnal akan muncul setelah perjalanan pertama selesai.", color = Muted)
+            if (history.isEmpty()) Text("Your journal will appear after your first completed ride.", color = Muted)
             history.forEach { ride ->
                 Card(Modifier.fillMaxWidth().clickable { selected = ride }, colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (ride.title.isBlank()) dateLabel(ride.startedAt) else ride.title, fontWeight = FontWeight.Bold, color = Ink)
-                        Text((if (ride.place.isBlank()) dateLabel(ride.startedAt) else ride.place + " • " + dateLabel(ride.startedAt)) + String.format(Locale.US, " • %.2f km • %d foto", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted, fontSize = 12.sp)
+                        Text((if (ride.place.isBlank()) dateLabel(ride.startedAt) else ride.place + " • " + dateLabel(ride.startedAt)) + String.format(Locale.US, " • %.2f km • %d photos", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted, fontSize = 12.sp)
                         if (ride.photoPaths.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ride.photoPaths.take(6).forEach { path ->
@@ -421,20 +438,20 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 }
             }
         } else {
-            TextButton(onClick = { selected = null }) { Text("← Kembali ke jurnal") }
+            TextButton(onClick = { selected = null }) { Text("← Back to journal") }
             Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Ink)
-            OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ride title") }, placeholder = { Text("Contoh: Gowes pagi ke Tebing Breksi") })
+            OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ride title") }, placeholder = { Text("e.g. Morning ride to Breksi Cliff") })
             OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Location / destination") }, placeholder = { Text("Contoh: Sleman, Yogyakarta") })
-            OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tag (pisahkan dengan koma)") }, placeholder = { Text("solo, komunitas, touring") })
+            OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma-separated)") }, placeholder = { Text("solo, komunitas, touring") })
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
-                label = { Text("Your ride story") }, placeholder = { Text("Ceritakan rute, suasana, teman gowes, atau pengalaman menarik…") })
+                label = { Text("Your ride story") }, placeholder = { Text("Describe the route, scenery, riding companions, or memorable moments…") })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("RIDE PHOTOS (${photos.size})", fontWeight = FontWeight.Bold, color = Ink, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { TextButton(onClick = { photoPicker.launch("image/*") }) { Text("GALLERY") }; TextButton(onClick = { capturePhoto() }) { Text("CAMERA") } }
             }
             if (photos.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(100.dp).background(Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Text("Belum ada foto. Pilih foto dari galeri.", color = Muted, fontSize = 12.sp)
+                    Text("Belum ada photos. Pilih photos dari galeri.", color = Muted, fontSize = 12.sp)
                 }
             } else {
                 photos.forEachIndexed { index, path ->
@@ -442,8 +459,8 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                         AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
                             update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
                             modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp)))
-                        Text("Foto ${index + 1}", color = Muted, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) { Text("Hapus", color = Color(0xFFB3261E)) }
+                        Text("Photo ${index + 1}", color = Muted, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) { Text("Remove", color = Color(0xFFB3261E)) }
                     }
                 }
             }
@@ -485,10 +502,10 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
     val highest = history.maxOfOrNull { r -> r.points.maxOfOrNull { it.altitude } ?: 0.0 } ?: 0.0
     val activeDays = history.map { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(it.startedAt)) }.distinct().size
     val achievements = listOf(
-        Triple("First Ride", "Selesaikan perjalanan pertama", history.isNotEmpty()),
-        Triple("10 KM Club", "Akumulasi jarak 10 km", totalKm >= 10),
-        Triple("Century Rider", "Akumulasi jarak 100 km", totalKm >= 100),
-        Triple("Five Active Days", "Bersepeda pada 5 hari berbeda", activeDays >= 5)
+        Triple("First Ride", "Complete your first ride", history.isNotEmpty()),
+        Triple("10 KM Club", "Reach a total distance of 10 km", totalKm >= 10),
+        Triple("Century Rider", "Reach a total distance of 100 km", totalKm >= 100),
+        Triple("Five Active Days", "Ride on 5 different days", activeDays >= 5)
     )
     val context = androidx.compose.ui.platform.LocalContext.current
     val bikePrefs = remember { context.getSharedPreferences("bike_profile", Context.MODE_PRIVATE) }
@@ -506,24 +523,24 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         Text("Your cycling activity at a glance.", color = Muted, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                MetricCard("TOTAL PERJALANAN", history.size.toString())
+                MetricCard("TOTAL RIDES", history.size.toString())
                 Spacer(Modifier.height(8.dp))
-                MetricCard("TOTAL JARAK", String.format(Locale.US, "%.1f km", totalKm))
+                MetricCard("TOTAL DISTANCE", String.format(Locale.US, "%.1f km", totalKm))
             }
             Column(Modifier.weight(1f)) {
-                MetricCard("JARAK MINGGU INI", String.format(Locale.US, "%.1f km", weekRides.sumOf { it.distanceMeters } / 1000))
+                MetricCard("THIS WEEK", String.format(Locale.US, "%.1f km", weekRides.sumOf { it.distanceMeters } / 1000))
                 Spacer(Modifier.height(8.dp))
-                MetricCard("JARAK BULAN INI", String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000))
+                MetricCard("THIS MONTH", String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000))
             }
         }
-        MetricCard("TOTAL WAKTU BERSEPEDA", formatDuration(totalSeconds))
-        Text("AKTIVITAS BULAN INI", color = Ink, fontWeight = FontWeight.Bold)
+        MetricCard("TOTAL RIDE TIME", formatDuration(totalSeconds))
+        Text("THIS MONTH'S ACTIVITY", color = Ink, fontWeight = FontWeight.Bold)
         Text(monthRides.size.toString() + " perjalanan • " + String.format(Locale.US, "%.1f km", monthRides.sumOf { it.distanceMeters } / 1000) + " • " + formatDuration(monthRides.sumOf { it.durationSeconds }), color = Muted, fontSize = 12.sp)
         Text("PERSONAL BEST", color = Ink, fontWeight = FontWeight.Bold)
-        MetricCard("JARAK TERJAUH", longest?.let { String.format(Locale.US, "%.2f km", it.distanceMeters / 1000) } ?: "—")
-        MetricCard("KECEPATAN RATA-RATA TERTINGGI", fastest?.let { String.format(Locale.US, "%.1f km/jam", it.averageSpeedKmh) } ?: "—")
-        MetricCard("DURASI TERLAMA", longestRide?.let { formatDuration(it.durationSeconds) } ?: "—")
-        MetricCard("ELEVASI TERTINGGI", if (highest > 0) String.format(Locale.US, "%.0f m", highest) else "—")
+        MetricCard("LONGEST RIDE", longest?.let { String.format(Locale.US, "%.2f km", it.distanceMeters / 1000) } ?: "—")
+        MetricCard("HIGHEST AVG. SPEED", fastest?.let { String.format(Locale.US, "%.1f km/h", it.averageSpeedKmh) } ?: "—")
+        MetricCard("LONGEST DURATION", longestRide?.let { formatDuration(it.durationSeconds) } ?: "—")
+        MetricCard("HIGHEST ELEVATION", if (highest > 0) String.format(Locale.US, "%.0f m", highest) else "—")
         Text("ACHIEVEMENTS", color = Ink, fontWeight = FontWeight.Bold)
         achievements.forEach { item ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -533,34 +550,34 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
                         Text(item.first, color = Ink, fontWeight = FontWeight.Bold)
                         Text(item.second, color = Muted, fontSize = 12.sp)
                     }
-                    Text(if (item.third) "TERBUKA" else "BELUM", color = if (item.third) Color(0xFF25834B) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (item.third) "UNLOCKED" else "LOCKED", color = if (item.third) Color(0xFF25834B) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
         Text("BIKE GARAGE & MAINTENANCE", color = Ink, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                OutlinedTextField(value = bikeName, onValueChange = { bikeName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Nama sepeda") }, placeholder = { Text("Contoh: Polygon Strattos") }, singleLine = true)
-                OutlinedTextField(value = bikeType, onValueChange = { bikeType = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Jenis sepeda") }, singleLine = true)
-                OutlinedTextField(value = serviceInterval, onValueChange = { serviceInterval = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Interval servis (km)") }, singleLine = true)
-                Text("Jarak sejak servis terakhir: " + String.format(Locale.US, "%.1f km", kmSinceService), color = Muted, fontSize = 12.sp)
-                Text(if (remainingService <= 0) "Pengingat: sepeda perlu diservis." else "Servis berikutnya dalam " + String.format(Locale.US, "%.1f km", remainingService), color = if (remainingService <= 0) Color(0xFFB3261E) else Color(0xFF25834B), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                OutlinedTextField(value = bikeName, onValueChange = { bikeName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Bike name") }, placeholder = { Text("e.g. Polygon Strattos") }, singleLine = true)
+                OutlinedTextField(value = bikeType, onValueChange = { bikeType = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Bike type") }, singleLine = true)
+                OutlinedTextField(value = serviceInterval, onValueChange = { serviceInterval = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Service interval (km)") }, singleLine = true)
+                Text("Distance since last service: " + String.format(Locale.US, "%.1f km", kmSinceService), color = Muted, fontSize = 12.sp)
+                Text(if (remainingService <= 0) "Reminder: your bike is due for maintenance." else "Next service in " + String.format(Locale.US, "%.1f km", remainingService), color = if (remainingService <= 0) Color(0xFFB3261E) else Color(0xFF25834B), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Button(onClick = {
                     bikePrefs.edit().putString("name", bikeName).putString("type", bikeType).putString("interval", serviceInterval)
                         .putFloat("service_at_km", lastService.toFloat()).apply()
                     bikeSaved = true
-                }, modifier = Modifier.fillMaxWidth()) { Text(if (bikeSaved) "PROFIL SEPEDA TERSIMPAN" else "SIMPAN PROFIL SEPEDA") }
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (bikeSaved) "BIKE PROFILE SAVED" else "SAVE BIKE PROFILE") }
                 OutlinedButton(onClick = {
                     serviceAtKm = totalKm.toString()
                     bikePrefs.edit().putFloat("service_at_km", totalKm.toFloat()).apply()
                     bikeSaved = false
-                }, modifier = Modifier.fillMaxWidth()) { Text("CATAT SEPEDA SUDAH DISERVIS") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("MARK BIKE AS SERVICED") }
             }
         }
         Text("BACKUP & RESTORE", color = Ink, fontWeight = FontWeight.Bold)
         Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("CREATE BACKUP (.ZIP)") }
         OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE FROM BACKUP") }
-        Text("Backup mencakup riwayat, titik GPS, catatan, dan foto jurnal.", color = Muted, fontSize = 12.sp)
+        Text("Backup mencakup riwayat, titik GPS, catatan, dan photos jurnal.", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -590,5 +607,5 @@ private fun formatDuration(seconds: Long): String {
     val h = seconds / 3600; val m = (seconds % 3600) / 60; val s = seconds % 60
     return if (h > 0) String.format(Locale.US, "%02d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
 }
-private fun dateLabel(time: Long) = SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale("id", "ID")).format(Date(time))
+private fun dateLabel(time: Long) = SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale.US).format(Date(time))
 
