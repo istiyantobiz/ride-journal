@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import org.json.JSONArray
+import org.json.JSONObject
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -27,6 +29,7 @@ class RideTrackingService : Service(), LocationListener {
         super.onCreate()
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         createChannel()
+        restoreActiveRide()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -34,7 +37,18 @@ class RideTrackingService : Service(), LocationListener {
             ACTION_STOP -> finishRide()
             ACTION_PAUSE -> pauseRide()
             ACTION_RESUME -> resumeRide()
-            else -> startRide()
+            ACTION_START -> startRide()
+            null -> if (startedAt > 0L) {
+                if (!paused) {
+                    segmentStartedAt = System.currentTimeMillis()
+                    startForeground(NOTIFICATION_ID, notification("Restoring ride tracking…"))
+                    requestLocations()
+                    broadcastUpdate()
+                } else {
+                    startForeground(NOTIFICATION_ID, notification("Ride paused"))
+                    broadcastUpdate()
+                }
+            }
         }
         return START_STICKY
     }
@@ -54,6 +68,7 @@ class RideTrackingService : Service(), LocationListener {
         segmentStartedAt = System.currentTimeMillis()
         startForeground(NOTIFICATION_ID, notification("Preparing GPS…"))
         requestLocations()
+        saveActiveRide()
         broadcastUpdate()
     }
 
@@ -74,7 +89,8 @@ class RideTrackingService : Service(), LocationListener {
         accumulatedSeconds += ((System.currentTimeMillis() - segmentStartedAt) / 1000L).coerceAtLeast(0)
         paused = true
         try { locationManager.removeUpdates(this) } catch (_: Exception) {}
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, true).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, true).commit()
+        saveActiveRide()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification("Ride paused"))
         broadcastUpdate()
     }
@@ -85,7 +101,8 @@ class RideTrackingService : Service(), LocationListener {
         paused = false
         segmentStartedAt = System.currentTimeMillis()
         lastLocation = null
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, false).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PAUSED, false).commit()
+        saveActiveRide()
         requestLocations()
         broadcastUpdate()
     }
@@ -125,6 +142,7 @@ class RideTrackingService : Service(), LocationListener {
 
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putFloat(KEY_DISTANCE, distanceMeters.toFloat()).apply()
+        saveActiveRide()
         broadcastUpdate()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(
             NOTIFICATION_ID, notification("Distance " + (distanceMeters / 1000.0).format(2) + " km"))
@@ -150,10 +168,54 @@ class RideTrackingService : Service(), LocationListener {
             .putFloat(KEY_DISTANCE, distanceMeters.toFloat()).putLong(KEY_LAST_DURATION, accumulatedSeconds)
             .putLong(KEY_LAST_RIDE_AT, System.currentTimeMillis())
             .putInt(KEY_RIDE_COUNT, prefs.getInt(KEY_RIDE_COUNT, 0) + if (points.isNotEmpty() && distanceMeters > 0) 1 else 0).apply()
+        prefs.edit().remove(KEY_ACTIVE_RIDE).commit()
         sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName).putExtra(KEY_FINISHED, true))
         stopForeground(STOP_FOREGROUND_REMOVE)
         startedAt = 0L
         stopSelf()
+    }
+
+
+    // Keep an active ride snapshot so Android process recreation does not erase GPS points.
+    private fun saveActiveRide() {
+        if (startedAt <= 0L) return
+        val snapshot = JSONObject()
+            .put("startedAt", startedAt)
+            .put("distance", distanceMeters)
+            .put("accumulatedSeconds", accumulatedSeconds)
+            .put("paused", paused)
+            .put("points", JSONArray().apply {
+                points.forEach { p -> put(JSONObject().put("lat", p.lat).put("lon", p.lon)
+                    .put("time", p.time).put("altitude", p.altitude)) }
+            })
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_ACTIVE_RIDE, snapshot.toString()).commit()
+    }
+
+    private fun restoreActiveRide() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ACTIVE_RIDE, null) ?: return
+        try {
+            val snapshot = JSONObject(raw)
+            startedAt = snapshot.optLong("startedAt")
+            if (startedAt <= 0L) return
+            distanceMeters = snapshot.optDouble("distance")
+            accumulatedSeconds = snapshot.optLong("accumulatedSeconds")
+            paused = snapshot.optBoolean("paused")
+            val savedPoints = snapshot.optJSONArray("points") ?: JSONArray()
+            points.clear()
+            for (i in 0 until savedPoints.length()) {
+                val p = savedPoints.optJSONObject(i) ?: continue
+                points.add(RidePoint(p.optDouble("lat"), p.optDouble("lon"),
+                    p.optLong("time"), p.optDouble("altitude")))
+            }
+            lastLocation = null
+            segmentStartedAt = if (paused) 0L else System.currentTimeMillis()
+            prefs.edit().putBoolean(KEY_ACTIVE, true).putBoolean(KEY_PAUSED, paused)
+                .putLong(KEY_STARTED, startedAt).putFloat(KEY_DISTANCE, distanceMeters.toFloat()).commit()
+        } catch (_: Exception) {
+            prefs.edit().remove(KEY_ACTIVE_RIDE).commit()
+            startedAt = 0L
+        }
     }
 
     private fun notification(message: String): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -183,6 +245,7 @@ class RideTrackingService : Service(), LocationListener {
         const val KEY_ACTIVE = "active"
         const val KEY_PAUSED = "paused"
         const val KEY_STARTED = "started"
+        const val KEY_ACTIVE_RIDE = "active_ride_snapshot"
         const val KEY_DISTANCE = "distance"
         const val KEY_DURATION = "duration"
         const val KEY_LAST_DURATION = "last_duration"
