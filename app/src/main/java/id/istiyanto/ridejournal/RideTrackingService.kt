@@ -160,7 +160,8 @@ class RideTrackingService : Service(), LocationListener {
         val elapsed = accumulatedSeconds + if (!paused && segmentStartedAt > 0) ((System.currentTimeMillis() - segmentStartedAt) / 1000L) else 0L
         sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName)
             .putExtra(KEY_DISTANCE, distanceMeters).putExtra(KEY_DURATION, elapsed)
-            .putExtra(KEY_PAUSED, paused).putExtra(KEY_POINT_COUNT, points.size))
+            .putExtra(KEY_PAUSED, paused).putExtra(KEY_POINT_COUNT, points.size)
+            .putExtra(KEY_GPS_ACCURACY, lastLocation?.accuracy ?: -1f))
     }
 
     private fun finishRide() {
@@ -260,6 +261,7 @@ class RideTrackingService : Service(), LocationListener {
         const val KEY_LAST_RIDE_AT = "last_ride_at"
         const val KEY_RIDE_COUNT = "ride_count"
         const val KEY_POINT_COUNT = "point_count"
+        const val KEY_GPS_ACCURACY = "gps_accuracy"
         const val KEY_FINISHED = "finished"
         const val CHANNEL_ID = "ride_tracking"
         const val NOTIFICATION_ID = 101
