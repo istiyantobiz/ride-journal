@@ -16,7 +16,8 @@ data class RideRecord(
     val distanceMeters: Double, val averageSpeedKmh: Double,
     val points: List<RidePoint>, val note: String = "",
     val photoPaths: List<String> = emptyList(),
-    val title: String = "", val place: String = "", val tags: List<String> = emptyList()
+    val title: String = "", val place: String = "", val tags: List<String> = emptyList(),
+    val weather: String = "", val roadCondition: String = ""
 )
 
 object RideStore {
@@ -38,7 +39,8 @@ object RideStore {
                 val photoPaths = (0 until photos.length()).mapNotNull { photos.optString(it).takeIf { s -> s.isNotBlank() } }
                 RideRecord(o.optLong("id"), o.optLong("startedAt"), o.optLong("duration"), o.optDouble("distance"),
                     o.optDouble("averageSpeed"), points, o.optString("note"), photoPaths, o.optString("title"), o.optString("place"),
-                    (o.optJSONArray("tags") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } })
+                    (o.optJSONArray("tags") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } },
+                    o.optString("weather"), o.optString("roadCondition"))
             }.sortedByDescending { it.startedAt }
         } catch (_: Exception) { emptyList() }
     }
@@ -60,10 +62,11 @@ object RideStore {
         save(context, ride.copy(photoPaths = photos.distinct()))
     }
 
-    fun updateJournal(context: Context, id: Long, title: String, place: String, note: String, tags: List<String>, photos: List<String>) {
+    fun updateJournal(context: Context, id: Long, title: String, place: String, note: String, tags: List<String>, photos: List<String>, weather: String, roadCondition: String) {
         val ride = history(context).firstOrNull { it.id == id } ?: return
         save(context, ride.copy(title = title.trim(), place = place.trim(), note = note.trim(),
-            tags = tags.map { it.trim().removePrefix("#") }.filter { it.isNotBlank() }.distinct(), photoPaths = photos.distinct()))
+            tags = tags.map { it.trim().removePrefix("#") }.filter { it.isNotBlank() }.distinct(), photoPaths = photos.distinct(),
+            weather = weather.trim(), roadCondition = roadCondition.trim()))
     }
 
     fun exportJson(context: Context): String = JSONArray().apply {
@@ -89,7 +92,8 @@ object RideStore {
             }
             RideRecord(o.optLong("id"), o.optLong("startedAt"), o.optLong("duration"), o.optDouble("distance"),
                 o.optDouble("averageSpeed"), points, o.optString("note"), photoPaths, o.optString("title"), o.optString("place"),
-                (o.optJSONArray("tags") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } })
+                (o.optJSONArray("tags") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } },
+                o.optString("weather"), o.optString("roadCondition"))
         }
         val merged = (imported + history(context)).distinctBy { it.id }.sortedByDescending { it.startedAt }.take(300)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_HISTORY, JSONArray().apply { merged.forEach { put(toJson(it)) } }.toString()).apply()
@@ -101,6 +105,7 @@ object RideStore {
         .put("points", JSONArray().apply { r.points.forEach { p -> put(JSONObject().put("lat", p.lat).put("lon", p.lon).put("time", p.time).put("altitude", p.altitude)) } })
         .put("note", r.note).put("photos", JSONArray().apply { r.photoPaths.forEach { put(it) } })
         .put("title", r.title).put("place", r.place).put("tags", JSONArray().apply { r.tags.forEach { put(it) } })
+        .put("weather", r.weather).put("roadCondition", r.roadCondition)
 }
 
 object RideBackup {
