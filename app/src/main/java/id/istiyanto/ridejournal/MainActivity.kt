@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                 val distance = remember(revision) { if (active) liveDistance else prefs.getFloat(RideTrackingService.KEY_DISTANCE, 0f).toDouble() }
                 val duration = remember(revision) { if (active) liveDuration else prefs.getLong(RideTrackingService.KEY_LAST_DURATION, 0L) }
                 val history = remember(revision) { RideStore.history(this) }
-                RideJournalApp(active, paused, distance, duration, history,
+                RideJournalApp(active, paused, distance, duration, history, revision,
                     ::askLocation, ::pauseRide, ::resumeRide, ::endRide, ::refresh)
             }
         }
@@ -149,7 +149,7 @@ private fun RideJournalSplash() {
 
 @Composable
 private fun RideJournalApp(
-    active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>,
+    active: Boolean, paused: Boolean, distance: Double, duration: Long, history: List<RideRecord>, revision: Int,
     onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit, refresh: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -197,7 +197,7 @@ private fun RideJournalApp(
                 when (tab) {
                     0 -> HomeScreen(Modifier.padding(padding), history, active, distance, onStart, { tab = 2 }, { selectedRide = it })
                     1 -> MapScreen(Modifier.padding(padding), history, active, refresh)
-                    2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(this@MainActivity, revision), onStart, onPause, onResume, onStop)
+                    2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(context, revision), onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
                     4 -> CalendarScreen(Modifier.padding(padding), history, { selectedRide = it })
                     else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, { gpxImportLauncher.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/octet-stream")) })
