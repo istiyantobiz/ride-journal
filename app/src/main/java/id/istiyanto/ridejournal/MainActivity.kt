@@ -916,7 +916,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         OutlinedButton(onClick = onImportGpx, modifier = Modifier.fillMaxWidth()) { Text("IMPORT GPX FILE") }
         Text("Import a GPX track from another cycling app or GPS device. The imported route will appear in your ride history.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Text("RIDE JOURNAL  •  VERSION 1.0.1", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("RIDE JOURNAL  •  VERSION 1.0.2", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
