@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -1097,7 +1098,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         OutlinedButton(onClick = onImportGpx, modifier = Modifier.fillMaxWidth()) { Text("IMPORT GPX FILE") }
         Text("Import a GPX track from another cycling app or GPS device. The imported route will appear in your ride history.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Text("RIDE JOURNAL  •  VERSION 1.0.5", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("RIDE JOURNAL  •  VERSION 1.0.6", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
