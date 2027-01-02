@@ -134,15 +134,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RideJournalSplash() {
-    Box(Modifier.fillMaxSize().background(Color(0xFFF28C28)), contentAlignment = Alignment.Center) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 54.dp, y = (-48).dp).size(190.dp).background(Color(0xFFFFB45F).copy(alpha = .45f), CircleShape))
-        Box(Modifier.align(Alignment.BottomStart).offset(x = (-65).dp, y = 65.dp).size(230.dp).background(Color(0xFFDB741C).copy(alpha = .35f), CircleShape))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Image(painter = painterResource(id = R.drawable.ic_launcher_foreground), contentDescription = "Ride Journal cyclist logo", modifier = Modifier.size(190.dp), contentScale = ContentScale.Fit)
-            Text("RIDE JOURNAL", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-            Text("EVERY RIDE HAS A STORY", color = Color(0xFFFFF0D8), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-            Spacer(Modifier.height(24.dp))
-            Text("CAPTURE THE JOURNEY. KEEP THE MEMORIES.", color = Color.White.copy(alpha = .85f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .8.sp)
+    Box(Modifier.fillMaxSize().background(Color(0xFFFFF8E8)), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 70.dp, y = (-65).dp).size(220.dp).background(Color(0xFFFFD46A).copy(alpha = .18f), CircleShape))
+        Box(Modifier.align(Alignment.BottomStart).offset(x = (-80).dp, y = 80.dp).size(260.dp).background(Color(0xFF5CA66A).copy(alpha = .12f), CircleShape))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(painter = painterResource(id = R.drawable.ic_launcher_foreground), contentDescription = "Ride Journal cyclist logo", modifier = Modifier.size(220.dp), contentScale = ContentScale.Fit)
+            Text("Ride Journal", color = Color(0xFF07543B), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+            Text("CYCLING  •  TRACKING  •  MEMORIES", color = Color(0xFF54705F), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(18.dp))
+            Text("Every Ride Has a Story.", color = Color(0xFF54705F), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
