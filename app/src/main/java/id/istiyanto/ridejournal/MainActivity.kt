@@ -193,8 +193,8 @@ private fun RideJournalApp(
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, secondary = Green, background = Canvas, surface = Color.White)) {
         Scaffold(containerColor = Canvas, bottomBar = {
             NavigationBar(containerColor = Color.White) {
-                val labels = listOf("Home", "Map", "Ride", "Journal", "Calendar", "Profile")
-                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.CalendarMonth, Icons.Default.Person)
+                val labels = listOf("Home", "Map", "Ride", "Journal", "Calendar", "Awards", "Profile")
+                val icons = listOf(Icons.Default.BikeScooter, Icons.Default.Map, Icons.Default.BikeScooter, Icons.Default.MenuBook, Icons.Default.CalendarMonth, Icons.Default.EmojiEvents, Icons.Default.Person)
                 labels.forEachIndexed { i, label ->
                     NavigationBarItem(selected = tab == i, onClick = { tab = i; selectedRide = null }, icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 10.sp) })
                 }
@@ -209,6 +209,7 @@ private fun RideJournalApp(
                     2 -> RideScreen(Modifier.padding(padding), active, paused, distance, duration, activeRidePoints(context, revision), gpsAccuracy, onStart, onPause, onResume, onStop)
                     3 -> JournalScreen(Modifier.padding(padding), history, refresh)
                     4 -> CalendarScreen(Modifier.padding(padding), history, { selectedRide = it })
+                    5 -> AchievementsScreen(Modifier.padding(padding), history)
                     else -> ProfileScreen(Modifier.padding(padding), history, { backupLauncher.launch("ride-journal-backup.zip") }, { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, { gpxImportLauncher.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/octet-stream")) })
                 }
             }
@@ -695,6 +696,62 @@ private fun CalendarScreen(modifier: Modifier, history: List<RideRecord>, onRide
         Text("RIDES THIS MONTH", color = Ink, fontWeight = FontWeight.Bold)
         if (monthRides.isEmpty()) Text("No rides recorded in this month yet. Your cycling days will appear here.", color = Muted, fontSize = 13.sp)
         else monthRides.forEach { ride -> RideRow(ride) { onRideClick(ride) } }
+    }
+}
+
+
+@Composable
+private fun AchievementsScreen(modifier: Modifier, history: List<RideRecord>) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ride_achievements", Context.MODE_PRIVATE) }
+    var weekly by remember { mutableStateOf(prefs.getFloat("weekly_goal", 50f).toString()) }
+    var monthly by remember { mutableStateOf(prefs.getFloat("monthly_goal", 200f).toString()) }
+    val now = Calendar.getInstance()
+    val weekStart = (now.clone() as Calendar).apply { firstDayOfWeek = Calendar.MONDAY; set(Calendar.DAY_OF_WEEK, Calendar.MONDAY); set(Calendar.HOUR_OF_DAY,0); set(Calendar.MINUTE,0); set(Calendar.SECOND,0); set(Calendar.MILLISECOND,0) }.timeInMillis
+    val monthStart = (now.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH,1); set(Calendar.HOUR_OF_DAY,0); set(Calendar.MINUTE,0); set(Calendar.SECOND,0); set(Calendar.MILLISECOND,0) }.timeInMillis
+    val weekKm = history.filter { it.startedAt >= weekStart }.sumOf { it.distanceMeters } / 1000.0
+    val monthKm = history.filter { it.startedAt >= monthStart }.sumOf { it.distanceMeters } / 1000.0
+    val wGoal = weekly.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 50.0
+    val mGoal = monthly.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 200.0
+    val totalKm = history.sumOf { it.distanceMeters } / 1000.0
+    val longest = history.maxByOrNull { it.distanceMeters }
+    val fastest = history.maxByOrNull { it.averageSpeedKmh }
+    val days = history.map { r -> Calendar.getInstance().apply { timeInMillis = r.startedAt }.let { String.format(Locale.US,"%04d-%02d-%02d",it.get(Calendar.YEAR),it.get(Calendar.MONTH)+1,it.get(Calendar.DAY_OF_MONTH)) } }.toSet()
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("CYCLING ACHIEVEMENTS", color=Ink, fontSize=22.sp, fontWeight=FontWeight.ExtraBold)
+        Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=Color.White)) {
+            Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                Text("DISTANCE GOALS", color=Ink, fontWeight=FontWeight.Bold)
+                OutlinedTextField(weekly,{weekly=it.filter { x -> x.isDigit() || x=='.' }},Modifier.fillMaxWidth(),label={Text("Weekly target (km)")},singleLine=true)
+                OutlinedTextField(monthly,{monthly=it.filter { x -> x.isDigit() || x=='.' }},Modifier.fillMaxWidth(),label={Text("Monthly target (km)")},singleLine=true)
+                Button(onClick={prefs.edit().putFloat("weekly_goal",wGoal.toFloat()).putFloat("monthly_goal",mGoal.toFloat()).apply();Toast.makeText(context,"Goals saved",Toast.LENGTH_SHORT).show()},Modifier.fillMaxWidth()){Text("SAVE GOALS")}
+                Text(String.format(Locale.US,"This week %.1f / %.0f km",weekKm,wGoal),color=Ink,fontSize=12.sp)
+                LinearProgressIndicator(progress={(weekKm/wGoal).toFloat().coerceIn(0f,1f)},Modifier.fillMaxWidth())
+                Text(String.format(Locale.US,"This month %.1f / %.0f km",monthKm,mGoal),color=Ink,fontSize=12.sp)
+                LinearProgressIndicator(progress={(monthKm/mGoal).toFloat().coerceIn(0f,1f)},Modifier.fillMaxWidth())
+            }
+        }
+        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("ACHIEVEMENT BADGES",color=Ink,fontWeight=FontWeight.Bold)
+            val badges=listOf(Triple("FIRST RIDE","Complete one ride",history.isNotEmpty()),Triple("10 KM CLUB","Reach 10 km total",totalKm>=10),Triple("50 KM CLUB","Reach 50 km total",totalKm>=50),Triple("CENTURY RIDER","Reach 100 km total",totalKm>=100),Triple("LONG DISTANCE","One ride of 25 km",(longest?.distanceMeters?:0.0)>=25000),Triple("GOAL CRUSHER","Reach monthly goal",monthKm>=mGoal),Triple("WEEKLY HERO","Reach weekly goal",weekKm>=wGoal))
+            badges.forEach { b -> Row(Modifier.fillMaxWidth().background(if(b.third) Color(0xFFE8F4E9) else Color(0xFFF2F3F0),RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.EmojiEvents,null,tint=if(b.third) Color(0xFFB67A16) else Muted);Column(Modifier.weight(1f).padding(start=10.dp)){Text(b.first,color=Ink,fontWeight=FontWeight.Bold,fontSize=12.sp);Text(b.second,color=Muted,fontSize=10.sp)};Text(if(b.third)"UNLOCKED" else "LOCKED",color=if(b.third) Green else Muted,fontSize=9.sp,fontWeight=FontWeight.Bold)} }
+        }}
+        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("CONSISTENCY CALENDAR",color=Ink,fontWeight=FontWeight.Bold)
+            Text("Green days indicate a recorded ride.",color=Muted,fontSize=11.sp)
+            val yr=now.get(Calendar.YEAR); val mo=now.get(Calendar.MONTH); val first=Calendar.getInstance().apply{set(yr,mo,1)}
+            val offset=(first.get(Calendar.DAY_OF_WEEK)-Calendar.MONDAY+7)%7
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround){listOf("M","T","W","T","F","S","S").forEach{Text(it,color=Muted,fontSize=10.sp)}}
+            val cells=(0 until offset).map{0}+(1..first.getActualMaximum(Calendar.DAY_OF_MONTH)).toList()
+            cells.chunked(7).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceAround){row.forEach{day->val key=if(day==0) "" else String.format(Locale.US,"%04d-%02d-%02d",yr,mo+1,day);val ridden=key in days;Box(Modifier.size(32.dp).background(if(ridden) Color(0xFFBFE5C6) else Color(0xFFF2F3F0),CircleShape),contentAlignment=Alignment.Center){if(day>0)Text(day.toString(),color=if(ridden) Ink else Muted,fontSize=10.sp)}}}}
+        }}
+        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("PERSONAL RECORDS",color=Ink,fontWeight=FontWeight.Bold)
+            MetricCard("LONGEST RIDE",if(longest==null)"—" else String.format(Locale.US,"%.2f km",longest.distanceMeters/1000))
+            MetricCard("FASTEST RIDE AVG.",if(fastest==null)"—" else String.format(Locale.US,"%.1f km/h",fastest.averageSpeedKmh))
+            MetricCard("TOTAL DISTANCE",String.format(Locale.US,"%.1f km",totalKm))
+            MetricCard("TOTAL RIDES",history.size.toString())
+        }}
     }
 }
 
