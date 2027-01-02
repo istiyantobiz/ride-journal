@@ -399,32 +399,65 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
         }
         photos = (photos + copied).distinct()
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("RIDE JOURNAL", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text("Save stories and photos from every ride.", color = Muted, fontSize = 13.sp)
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (selected == null) {
-            if (history.isEmpty()) Text("Your journal will appear after your first completed ride.", color = Muted)
-            history.forEach { ride ->
-                Card(Modifier.fillMaxWidth().clickable { selected = ride }, colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (ride.title.isBlank()) dateLabel(ride.startedAt) else ride.title, fontWeight = FontWeight.Bold, color = Ink)
-                        Text((if (ride.place.isBlank()) dateLabel(ride.startedAt) else ride.place + " • " + dateLabel(ride.startedAt)) + String.format(Locale.US, " • %.2f km • %d photos", ride.distanceMeters / 1000, ride.photoPaths.size), color = Muted, fontSize = 12.sp)
-                        if (ride.photoPaths.isNotEmpty()) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ride.photoPaths.take(6).forEach { path ->
-                                    AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-                                        update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
-                                        modifier = Modifier.size(116.dp).clip(RoundedCornerShape(14.dp)))
+            Text("MEMORIES", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("A gallery of the roads, places, and moments you have collected.", color = Muted, fontSize = 13.sp)
+            val photoCount = history.sumOf { it.photoPaths.size }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(history.size.toString(), color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("RIDES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(photoCount.toString(), color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("PHOTOS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (history.isEmpty()) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("📷", fontSize = 34.sp)
+                        Text("Your memories start here", color = Ink, fontWeight = FontWeight.Bold)
+                        Text("Complete a ride, then add photos and a story to build your personal cycling gallery.", color = Muted, fontSize = 13.sp)
+                    }
+                }
+            } else {
+                history.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                        pair.forEach { ride ->
+                            Card(Modifier.weight(1f).clickable { selected = ride }, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                                Column {
+                                    if (ride.photoPaths.isNotEmpty()) {
+                                        AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                                            update = { view -> view.setImageURI(android.net.Uri.fromFile(File(ride.photoPaths.first()))) },
+                                            modifier = Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)))
+                                    } else {
+                                        Box(Modifier.fillMaxWidth().height(142.dp).background(Color(0xFFE7EEE7)), contentAlignment = Alignment.Center) {
+                                            Text("🚲", fontSize = 38.sp)
+                                        }
+                                    }
+                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(if (ride.title.isBlank()) "Untitled ride" else ride.title, color = Ink, fontWeight = FontWeight.Bold, maxLines = 2, fontSize = 13.sp)
+                                        Text(dateLabel(ride.startedAt), color = Muted, fontSize = 10.sp, maxLines = 1)
+                                        if (ride.place.isNotBlank()) Text(ride.place, color = Muted, fontSize = 11.sp, maxLines = 1)
+                                        Text(String.format(Locale.US, "%.1f km • %d photos", ride.distanceMeters / 1000, ride.photoPaths.size), color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }
-                        Text(if (ride.note.isBlank()) "Tap to add your story…" else ride.note, color = Ink, maxLines = 2, fontSize = 13.sp)
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
         } else {
-            TextButton(onClick = { selected = null }) { Text("← Back to journal") }
-            Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Ink)
+            TextButton(onClick = { selected = null }) { Text("← Back to memories") }
+            Text("RIDE STORY", fontWeight = FontWeight.Bold, color = Ink, fontSize = 20.sp)
+            Text(dateLabel(selected!!.startedAt), fontWeight = FontWeight.Bold, color = Muted)
             OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ride title") }, placeholder = { Text("e.g. Morning ride to Breksi Cliff") })
             OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Location / destination") }, placeholder = { Text("e.g. Sleman, Yogyakarta") })
             OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma-separated)") }, placeholder = { Text("solo, group, touring") })
@@ -443,7 +476,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
                             update = { view -> view.setImageURI(android.net.Uri.fromFile(File(path))) },
-                            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp)))
+                            modifier = Modifier.size(104.dp).clip(RoundedCornerShape(12.dp)))
                         Text("Photo ${index + 1}", color = Muted, modifier = Modifier.weight(1f))
                         TextButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) { Text("Remove", color = Color(0xFFB3261E)) }
                     }
@@ -564,7 +597,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE FROM BACKUP") }
         Text("Backup includes ride history, GPS points, notes, and journal photos.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
-        Text("RIDE JOURNAL  •  VERSION 0.4.0  •  BUILD 54", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("RIDE JOURNAL  •  VERSION 0.5.0  •  BUILD 56", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
