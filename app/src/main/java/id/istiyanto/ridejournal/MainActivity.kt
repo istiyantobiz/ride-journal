@@ -239,13 +239,15 @@ private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Bo
             }
         }
         Text("YOUR CYCLING STATISTICS", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("TOTAL TIME", String.format(Locale.US, "%.1f hr", totalHours))
-            MetricCard("AVG. DISTANCE", String.format(Locale.US, "%.1f km", averageKm))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("THIS MONTH", String.format(Locale.US, "%.1f km", monthKm))
-            MetricCard("MONTH RIDES", monthRides.size.toString())
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("TOTAL TIME", String.format(Locale.US, "%.1f hr", totalHours), Modifier.weight(1f))
+                MetricCard("AVG. DISTANCE", String.format(Locale.US, "%.1f km", averageKm), Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("THIS MONTH", String.format(Locale.US, "%.1f km", monthKm), Modifier.weight(1f))
+                MetricCard("MONTH RIDES", monthRides.size.toString(), Modifier.weight(1f))
+            }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -857,8 +859,8 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
 }
 
 @Composable
-private fun MetricCard(label: String, value: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) { Text(label, color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(value, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
     }
 }
