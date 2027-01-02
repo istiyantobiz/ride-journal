@@ -210,7 +210,16 @@ private fun RideJournalApp(
 @Composable
 private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Boolean, distance: Double, onStart: () -> Unit, openRide: () -> Unit, onRideClick: (RideRecord) -> Unit) {
     val totalKm = history.sumOf { it.distanceMeters } / 1000.0
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    val totalHours = history.sumOf { it.durationSeconds } / 3600.0
+    val averageKm = if (history.isEmpty()) 0.0 else totalKm / history.size
+    val bestRide = history.maxByOrNull { it.distanceMeters }
+    val monthStart = Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val monthRides = history.filter { it.startedAt >= monthStart }
+    val monthKm = monthRides.sumOf { it.distanceMeters } / 1000.0
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("RIDE JOURNAL", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -227,6 +236,25 @@ private fun HomeScreen(modifier: Modifier, history: List<RideRecord>, active: Bo
                 Metric("TOTAL RIDES", history.size.toString())
                 Metric("LAST RIDE", if (history.isEmpty()) "—" else String.format(Locale.US, "%.1f km", history.first().distanceMeters / 1000))
                 Metric("STATUS", if (active) "Active" else "Ready")
+            }
+        }
+        Text("YOUR CYCLING STATISTICS", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("TOTAL TIME", String.format(Locale.US, "%.1f hr", totalHours))
+            MetricCard("AVG. DISTANCE", String.format(Locale.US, "%.1f km", averageKm))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("THIS MONTH", String.format(Locale.US, "%.1f km", monthKm))
+            MetricCard("MONTH RIDES", monthRides.size.toString())
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("PERSONAL BEST", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(if (bestRide == null) "No ride recorded yet" else String.format(Locale.US, "%.2f km", bestRide.distanceMeters / 1000), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(if (bestRide == null) "Your longest ride will appear here." else dateLabel(bestRide.startedAt), color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Default.BikeScooter, null, tint = Color(0xFF36854A), modifier = Modifier.size(30.dp))
             }
         }
         Text(if (active) "Your ride is in progress" else "Ready for your next ride?", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
