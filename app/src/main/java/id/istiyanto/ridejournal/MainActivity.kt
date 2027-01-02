@@ -543,6 +543,8 @@ private fun ProfileScreen(modifier: Modifier, history: List<RideRecord>, onBacku
         Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("CREATE BACKUP (.ZIP)") }
         OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("RESTORE FROM BACKUP") }
         Text("Backup includes ride history, GPS points, notes, and journal photos.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Text("RIDE JOURNAL  •  VERSION 0.3.0  •  BUILD 52", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
