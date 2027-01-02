@@ -611,13 +611,51 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 Text("Tap a photo to view it full screen. Tap × to remove it.", color = Muted, fontSize = 11.sp)
             }
             OutlinedButton(onClick = {
-                val shareText = listOf("Ride Journal", dateLabel(selected!!.startedAt), title, place, note).filter { it.isNotBlank() }.joinToString("\n")
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, if (title.isBlank()) "My Ride Journal" else title)
-                    putExtra(Intent.EXTRA_TEXT, shareText)
+                val shareText = buildString {
+                    append("RIDE JOURNAL")
+                    append("\n").append(dateLabel(selected!!.startedAt))
+                    if (title.isNotBlank()) append("\n\n").append(title)
+                    if (place.isNotBlank()) append("\n📍 ").append(place)
+                    val cleanTags = tagsText.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                    if (cleanTags.isNotEmpty()) append("\n\nTags: ").append(cleanTags.joinToString(" • "))
+                    if (note.isNotBlank()) append("\n\n").append(note)
+                    append("\n\nEvery Ride Has a Story. — Ride Journal")
                 }
-                context.startActivity(Intent.createChooser(shareIntent, "Share your journal"))
+                try {
+                    val photoUris = photos.mapIndexedNotNull { index, path ->
+                        runCatching {
+                            val source = File(path)
+                            if (!source.exists() || !source.isFile) return@runCatching null
+                            val shareDir = File(context.cacheDir, "ride_share").apply { mkdirs() }
+                            val extension = source.extension.ifBlank { "jpg" }
+                            val copy = File(shareDir, "journal-photo-$index.$extension")
+                            source.copyTo(copy, overwrite = true)
+                            FileProvider.getUriForFile(context, context.packageName + ".fileprovider", copy)
+                        }.getOrNull()
+                    }
+                    val shareIntent = if (photoUris.isNotEmpty()) {
+                        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                            type = "image/*"
+                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(photoUris))
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                            putExtra(Intent.EXTRA_SUBJECT, if (title.isBlank()) "My Ride Journal" else title)
+                            photoUris.forEach { uri ->
+                                clipData = if (clipData == null) android.content.ClipData.newUri(context.contentResolver, "Journal photo", uri)
+                                else clipData!!.apply { addItem(android.content.ClipData.Item(uri)) }
+                            }
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    } else {
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, if (title.isBlank()) "My Ride Journal" else title)
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share your journal"))
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Unable to share journal: " + e.message, Toast.LENGTH_LONG).show()
+                }
             }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("SHARE JOURNAL") }
             Button(onClick = {
                 RideStore.updateJournal(context, selected!!.id, title, place, note, tagsText.split(","), photos)
