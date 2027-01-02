@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -307,13 +308,15 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
         }
         if (active) Text("GPS sedang merekam. Rute lengkap akan tersedia setelah perjalanan diselesaikan.", color = Color(0xFF36854A), fontSize = 12.sp)
         if (ride == null) {
-            Box(Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(18.dp)).padding(20.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Map, null, tint = Green, modifier = Modifier.size(42.dp))
-                    Text("Belum ada rute GPS tersimpan", color = Ink, fontWeight = FontWeight.Bold)
-                    Text("Mulai perjalanan dengan izin lokasi aktif. Setelah selesai, rute akan muncul di sini.", color = Muted, fontSize = 13.sp)
-                }
-            }
+            val html = """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+                <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+                <style>html,body,#map{height:100%;width:100%;margin:0;background:#eef2ed}</style></head>
+                <body><div id="map"></div><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+                <script>const map=L.map("map").setView([-7.7956,110.3695],12);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);setTimeout(()=>map.invalidateSize(),500);</script></body></html>
+            """.trimIndent()
+            AndroidView(factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.loadsImagesAutomatically = true; webViewClient = WebViewClient(); loadDataWithBaseURL("https://cdn.jsdelivr.net/", html, "text/html", "UTF-8", null) } }, modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp)))
+            Text("The map is centered on Yogyakarta. Your recorded routes will appear here.", color = Muted, fontSize = 13.sp)
         } else {
             if (ridesWithRoute.size > 1) {
                 var expanded by remember { mutableStateOf(false) }
@@ -333,9 +336,9 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
             val first = ride.points.first()
             val html = """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-                <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+                <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
                 <style>html,body,#map{height:100%;width:100%;margin:0;background:#eef2ed}.leaflet-control-attribution{font-size:9px}</style></head>
-                <body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+                <body><div id="map"></div><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
                 <script>const pts=[$coords];const map=L.map('map',{zoomControl:true}).setView([${first.lat},${first.lon}],15);
                 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
                 const line=L.polyline(pts,{color:'#16834a',weight:5,opacity:.95}).addTo(map);
@@ -348,7 +351,7 @@ private fun MapScreen(modifier: Modifier, history: List<RideRecord>, active: Boo
                 settings.domStorageEnabled = true
                 settings.loadsImagesAutomatically = true
                 webViewClient = WebViewClient()
-                loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)
+                loadDataWithBaseURL("https://cdn.jsdelivr.net/", html, "text/html", "UTF-8", null)
             } }, modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(16.dp)))
             Text(String.format(Locale.US, "%.2f km • %d titik GPS", ride.distanceMeters / 1000, ride.points.size), color = Muted, fontSize = 12.sp)
             OutlinedButton(onClick = { gpxLauncher.launch("ride-journal-${ride.startedAt}.gpx") }, modifier = Modifier.fillMaxWidth()) { Text("EXPORT GPX ROUTE") }
