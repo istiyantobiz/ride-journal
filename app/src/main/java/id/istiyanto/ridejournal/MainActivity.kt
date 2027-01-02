@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -94,11 +95,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         ContextCompat.registerReceiver(this, receiver, IntentFilter(RideTrackingService.ACTION_UPDATE), ContextCompat.RECEIVER_NOT_EXPORTED)
         setContent {
             var showIntro by remember { mutableStateOf(true) }
-            LaunchedEffect(Unit) { delay(1800); showIntro = false }
+            LaunchedEffect(Unit) { delay(2400); showIntro = false }
             if (showIntro) RideJournalSplash() else {
                 val prefs = getSharedPreferences(RideTrackingService.PREFS, MODE_PRIVATE)
                 val active = remember(revision) { prefs.getBoolean(RideTrackingService.KEY_ACTIVE, false) }
