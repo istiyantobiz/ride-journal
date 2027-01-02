@@ -210,30 +210,28 @@ private fun RideJournalApp(
                         label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
                     )
                 }
-                Box {
-                    NavigationBarItem(
-                        selected = tab in 4..6,
-                        onClick = { moreExpanded = true; selectedRide = null },
-                        icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
-                        label = { Text("More", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                NavigationBarItem(
+                    selected = tab in 4..6,
+                    onClick = { moreExpanded = !moreExpanded; selectedRide = null },
+                    icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "More") },
+                    label = { Text("More", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                )
+                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Calendar") },
+                        leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
+                        onClick = { tab = 4; moreExpanded = false }
                     )
-                    DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Calendar") },
-                            leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
-                            onClick = { tab = 4; moreExpanded = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Awards") },
-                            leadingIcon = { Icon(Icons.Default.Star, null) },
-                            onClick = { tab = 5; moreExpanded = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Profile") },
-                            leadingIcon = { Icon(Icons.Default.Person, null) },
-                            onClick = { tab = 6; moreExpanded = false }
-                        )
-                    }
+                    DropdownMenuItem(
+                        text = { Text("Awards") },
+                        leadingIcon = { Icon(Icons.Default.Star, null) },
+                        onClick = { tab = 5; moreExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Profile") },
+                        leadingIcon = { Icon(Icons.Default.Person, null) },
+                        onClick = { tab = 6; moreExpanded = false }
+                    )
                 }
             }
         }) { padding ->
