@@ -66,6 +66,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.Calendar
+import kotlinx.coroutines.delay
+import androidx.compose.ui.res.painterResource
 
 private val Ink = Color(0xFF17231F)
 private val Green = Color(0xFFB8F36B)
@@ -95,14 +97,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ContextCompat.registerReceiver(this, receiver, IntentFilter(RideTrackingService.ACTION_UPDATE), ContextCompat.RECEIVER_NOT_EXPORTED)
         setContent {
-            val prefs = getSharedPreferences(RideTrackingService.PREFS, MODE_PRIVATE)
-            val active = remember(revision) { prefs.getBoolean(RideTrackingService.KEY_ACTIVE, false) }
-            val paused = remember(revision) { prefs.getBoolean(RideTrackingService.KEY_PAUSED, livePaused) }
-            val distance = remember(revision) { if (active) liveDistance else prefs.getFloat(RideTrackingService.KEY_DISTANCE, 0f).toDouble() }
-            val duration = remember(revision) { if (active) liveDuration else prefs.getLong(RideTrackingService.KEY_LAST_DURATION, 0L) }
-            val history = remember(revision) { RideStore.history(this) }
-            RideJournalApp(active, paused, distance, duration, history,
-                ::askLocation, ::pauseRide, ::resumeRide, ::endRide, ::refresh)
+            var showIntro by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) { delay(1800); showIntro = false }
+            if (showIntro) RideJournalSplash() else {
+                val prefs = getSharedPreferences(RideTrackingService.PREFS, MODE_PRIVATE)
+                val active = remember(revision) { prefs.getBoolean(RideTrackingService.KEY_ACTIVE, false) }
+                val paused = remember(revision) { prefs.getBoolean(RideTrackingService.KEY_PAUSED, livePaused) }
+                val distance = remember(revision) { if (active) liveDistance else prefs.getFloat(RideTrackingService.KEY_DISTANCE, 0f).toDouble() }
+                val duration = remember(revision) { if (active) liveDuration else prefs.getLong(RideTrackingService.KEY_LAST_DURATION, 0L) }
+                val history = remember(revision) { RideStore.history(this) }
+                RideJournalApp(active, paused, distance, duration, history,
+                    ::askLocation, ::pauseRide, ::resumeRide, ::endRide, ::refresh)
+            }
         }
     }
 
@@ -122,6 +128,21 @@ class MainActivity : ComponentActivity() {
     private fun resumeRide() { startService(Intent(this, RideTrackingService::class.java).setAction(RideTrackingService.ACTION_RESUME)) }
     private fun endRide() { startService(Intent(this, RideTrackingService::class.java).setAction(RideTrackingService.ACTION_STOP)); revision++ }
     override fun onDestroy() { unregisterReceiver(receiver); super.onDestroy() }
+}
+
+@Composable
+private fun RideJournalSplash() {
+    Box(Modifier.fillMaxSize().background(Color(0xFFF28C28)), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 54.dp, y = (-48).dp).size(190.dp).background(Color(0xFFFFB45F).copy(alpha = .45f), CircleShape))
+        Box(Modifier.align(Alignment.BottomStart).offset(x = (-65).dp, y = 65.dp).size(230.dp).background(Color(0xFFDB741C).copy(alpha = .35f), CircleShape))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Image(painter = painterResource(id = R.drawable.ic_launcher_foreground), contentDescription = "Ride Journal cyclist logo", modifier = Modifier.size(190.dp), contentScale = ContentScale.Fit)
+            Text("RIDE JOURNAL", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+            Text("EVERY RIDE HAS A STORY", color = Color(0xFFFFF0D8), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            Spacer(Modifier.height(24.dp))
+            Text("CAPTURE THE JOURNEY. KEEP THE MEMORIES.", color = Color.White.copy(alpha = .85f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .8.sp)
+        }
+    }
 }
 
 @Composable
