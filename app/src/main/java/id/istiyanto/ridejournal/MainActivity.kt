@@ -17,6 +17,7 @@ import android.graphics.Typeface
 import java.io.FileOutputStream
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
@@ -132,39 +133,17 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RideJournalSplash() {
-    Box(
-        Modifier.fillMaxSize().background(
-            androidx.compose.ui.graphics.Brush.verticalGradient(
-                listOf(Color(0xFFEAF7F8), Color(0xFFFFF5DF), Color(0xFFFFE6B4))
-            )
-        ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(270.dp)) {
-            Box(Modifier.align(Alignment.BottomStart).offset(x = (-55).dp, y = 24.dp).size(330.dp, 190.dp)
-                .background(Color(0xFF75C56B), RoundedCornerShape(55, 90, 0, 0)))
-            Box(Modifier.align(Alignment.BottomEnd).offset(x = 65.dp, y = 32.dp).size(350.dp, 205.dp)
-                .background(Color(0xFF48A957), RoundedCornerShape(100, 55, 0, 0)))
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(115.dp)
-                .background(Color(0xFF087B50), RoundedCornerShape(topStart = 100.dp, topEnd = 100.dp)))
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = (-35).dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                contentDescription = "Ride Journal cyclist in the mountains logo",
-                modifier = Modifier.size(230.dp),
-                contentScale = ContentScale.Fit
-            )
-            Text("Ride Journal", color = Color(0xFF07543B), fontSize = 39.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
-            Text("CYCLING  •  TRACKING  •  MEMORIES", color = Color(0xFF54705F), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Box(Modifier.padding(top = 8.dp).width(170.dp).height(3.dp)
-                .background(Color(0xFF64B84D), RoundedCornerShape(50)))
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFEAF7F8), Color(0xFFFFF5DF), Color(0xFFFFE6B4)))), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.BottomStart).offset(x = (-70).dp, y = 10.dp).size(330.dp, 190.dp).background(Color(0xFF75C56B), RoundedCornerShape(topStart = 110.dp, topEnd = 90.dp)))
+        Box(Modifier.align(Alignment.BottomEnd).offset(x = 70.dp, y = 18.dp).size(350.dp, 205.dp).background(Color(0xFF48A957), RoundedCornerShape(topStart = 100.dp, topEnd = 120.dp)))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(105.dp).background(Color(0xFF087B50), RoundedCornerShape(topStart = 100.dp, topEnd = 100.dp)))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = (-38).dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(painter = painterResource(id = R.drawable.ic_launcher_foreground), contentDescription = "Ride Journal bicycle logo", modifier = Modifier.size(230.dp), contentScale = ContentScale.Fit)
+            Text("RIDE JOURNAL", color = Color(0xFF07543B), fontSize = 37.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif)
+            Text("CYCLING  •  TRACKING  •  MEMORIES", color = Color(0xFF54705F), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            Box(Modifier.padding(top = 8.dp).width(170.dp).height(3.dp).background(Color(0xFF64B84D), RoundedCornerShape(50)))
             Spacer(Modifier.height(8.dp))
-            Text("Every Ride Has a Story.", color = Color(0xFF54705F), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text("Every Ride Has a Story.", color = Color(0xFF54705F), fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = .2.sp)
         }
     }
 }
@@ -394,84 +373,83 @@ private fun RideDetailScreen(modifier: Modifier, ride: RideRecord, onBack: () ->
 @Composable
 private fun RideScreen(modifier: Modifier, active: Boolean, paused: Boolean, distance: Double, duration: Long, livePoints: List<RidePoint>,
                        onStart: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit) {
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("LIVE RIDE", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().zIndex(2f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("LIVE RIDE", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .4.sp)
                 Text(if (!active) "Ready when you are" else if (paused) "Tracking paused" else "GPS tracking active", color = Muted, fontSize = 12.sp)
             }
             Surface(shape = RoundedCornerShape(20.dp), color = if (active && !paused) Color(0xFFE5F4E9) else Color(0xFFECEFEB)) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(7.dp).background(if (active && !paused) Color(0xFF25834B) else Muted, CircleShape))
                     Text(if (!active) "READY" else if (paused) "PAUSED" else "RECORDING", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("DISTANCE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(String.format(Locale.US, "%.2f km", distance / 1000), color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().zIndex(2f), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Card(Modifier.weight(1f).height(82.dp), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.Center) {
+                    Text("DISTANCE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
+                    Text(String.format(Locale.US, "%.2f km", distance / 1000), color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
-            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("DURATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(formatDuration(duration), color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Card(Modifier.weight(1f).height(82.dp), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.Center) {
+                    Text("DURATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
+                    Text(formatDuration(duration), color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
-        AndroidView(
-            factory = { ctx ->
-                Configuration.getInstance().userAgentValue = ctx.packageName
-                MapView(ctx).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setMultiTouchControls(true)
-                    isTilesScaledToDpi = true
-                    controller.setZoom(15.0)
-                    controller.setCenter(GeoPoint(-7.7956, 110.3695))
-                }
-            },
-            update = { map ->
-                map.overlays.clear()
-                val route = livePoints.map { GeoPoint(it.lat, it.lon) }
-                if (route.size >= 2) {
-                    map.overlays.add(Polyline(map).apply {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color.White)) {
+            AndroidView(
+                factory = { ctx ->
+                    Configuration.getInstance().userAgentValue = ctx.packageName
+                    MapView(ctx).apply {
+                        setTileSource(TileSourceFactory.MAPNIK)
+                        setMultiTouchControls(true)
+                        isTilesScaledToDpi = true
+                        controller.setZoom(15.0)
+                        controller.setCenter(GeoPoint(-7.7956, 110.3695))
+                    }
+                },
+                update = { map ->
+                    map.overlays.clear()
+                    val route = livePoints.map { GeoPoint(it.lat, it.lon) }
+                    if (route.size >= 2) map.overlays.add(Polyline(map).apply {
                         setPoints(route)
                         outlinePaint.color = android.graphics.Color.rgb(22, 131, 74)
                         outlinePaint.strokeWidth = 9f
                     })
-                }
-                if (route.isNotEmpty()) {
-                    map.overlays.add(Marker(map).apply {
-                        position = route.last()
-                        title = "Current position"
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    })
-                    if (active) map.controller.animateTo(route.last()) else map.controller.setCenter(route.last())
-                } else {
-                    map.controller.setCenter(GeoPoint(-7.7956, 110.3695))
-                    map.controller.setZoom(13.0)
-                }
-                map.invalidate()
-            },
-            modifier = Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(18.dp))
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${livePoints.size} GPS points", color = Muted, fontSize = 11.sp)
-            Text("© OpenStreetMap", color = Muted, fontSize = 11.sp)
+                    if (route.isNotEmpty()) {
+                        map.overlays.add(Marker(map).apply {
+                            position = route.last()
+                            title = "Current position"
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        })
+                        if (active) map.controller.animateTo(route.last()) else map.controller.setCenter(route.last())
+                    } else {
+                        map.controller.setCenter(GeoPoint(-7.7956, 110.3695))
+                        map.controller.setZoom(13.0)
+                    }
+                    map.invalidate()
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            Surface(Modifier.align(Alignment.TopStart).padding(10.dp), shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = .94f)) {
+                Text("${livePoints.size} GPS points", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("© OpenStreetMap", color = Ink, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(9.dp).background(Color.White.copy(alpha = .85f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp))
         }
         if (!active) {
-            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(58.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) { Text("START RECORDING", fontWeight = FontWeight.Bold) }
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp).zIndex(2f), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink), shape = RoundedCornerShape(16.dp)) { Text("START RECORDING", fontWeight = FontWeight.Bold) }
         } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = if (paused) onResume else onPause, modifier = Modifier.weight(1f).height(58.dp), shape = RoundedCornerShape(16.dp)) { Text(if (paused) "RESUME" else "PAUSE", fontWeight = FontWeight.Bold) }
-                Button(onClick = onStop, modifier = Modifier.weight(1f).height(58.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE85D5D)), shape = RoundedCornerShape(16.dp)) { Text("FINISH RIDE", color = Color.White, fontWeight = FontWeight.Bold) }
+            Row(Modifier.fillMaxWidth().zIndex(2f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = if (paused) onResume else onPause, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) { Text(if (paused) "RESUME" else "PAUSE", fontWeight = FontWeight.Bold) }
+                Button(onClick = onStop, modifier = Modifier.weight(1f).height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE85D5D)), shape = RoundedCornerShape(16.dp)) { Text("FINISH RIDE", color = Color.White, fontWeight = FontWeight.Bold) }
             }
         }
     }
 }
-
 private fun activeRidePoints(context: Context, revision: Int): List<RidePoint> {
     val raw = context.getSharedPreferences(RideTrackingService.PREFS, Context.MODE_PRIVATE)
         .getString(RideTrackingService.KEY_ACTIVE_RIDE, null) ?: return emptyList()
