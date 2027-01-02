@@ -13,6 +13,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      RIDE_KEYSTORE_BASE64: ${{ secrets.RIDE_KEYSTORE_BASE64 }}
+      RIDE_KEYSTORE_PASSWORD: ${{ secrets.RIDE_KEYSTORE_PASSWORD }}
+      RIDE_KEY_ALIAS: ${{ secrets.RIDE_KEY_ALIAS }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,14 +28,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Prepare persistent signing key
-        if: ${{ secrets.RIDE_KEYSTORE_BASE64 != '' && secrets.RIDE_KEYSTORE_PASSWORD != '' && secrets.RIDE_KEY_ALIAS != '' }}
-        env:
-          RIDE_KEYSTORE_BASE64: ${{ secrets.RIDE_KEYSTORE_BASE64 }}
+        if: ${{ env.RIDE_KEYSTORE_BASE64 != '' && env.RIDE_KEYSTORE_PASSWORD != '' && env.RIDE_KEY_ALIAS != '' }}
         run: |
           echo "$RIDE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ride-journal-release.jks"
           echo "RIDE_KEYSTORE_PATH=$RUNNER_TEMP/ride-journal-release.jks" >> "$GITHUB_ENV"
-          echo "RIDE_KEYSTORE_PASSWORD=${{ secrets.RIDE_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
-          echo "RIDE_KEY_ALIAS=${{ secrets.RIDE_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "RIDE_KEYSTORE_PASSWORD=$RIDE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "RIDE_KEY_ALIAS=$RIDE_KEY_ALIAS" >> "$GITHUB_ENV"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Report signing mode
