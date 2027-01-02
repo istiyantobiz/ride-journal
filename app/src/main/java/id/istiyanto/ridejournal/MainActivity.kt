@@ -706,6 +706,8 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
     var title by remember(selected) { mutableStateOf(selected?.title ?: "") }
     var place by remember(selected) { mutableStateOf(selected?.place ?: "") }
     var tagsText by remember(selected) { mutableStateOf(selected?.tags?.joinToString(", ") ?: "") }
+    var weather by remember(selected) { mutableStateOf(selected?.weather ?: "") }
+    var roadCondition by remember(selected) { mutableStateOf(selected?.roadCondition ?: "") }
     var photos by remember(selected) { mutableStateOf(selected?.photoPaths ?: emptyList()) }
     var cameraOutputPath by remember { mutableStateOf<String?>(null) }
     var previewPhoto by remember { mutableStateOf<String?>(null) }
@@ -799,6 +801,8 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
             OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ride title") }, placeholder = { Text("e.g. Morning ride to Breksi Cliff") })
             OutlinedTextField(value = place, onValueChange = { place = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Location / destination") }, placeholder = { Text("e.g. Sleman, Yogyakarta") })
             OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma-separated)") }, placeholder = { Text("solo, group, touring") })
+            OutlinedTextField(value = weather, onValueChange = { weather = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Weather") }, placeholder = { Text("Sunny, cloudy, light rain") })
+            OutlinedTextField(value = roadCondition, onValueChange = { roadCondition = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Road condition") }, placeholder = { Text("Dry asphalt, wet road, gravel") })
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
                 label = { Text("Your ride story") }, placeholder = { Text("Describe the route, scenery, riding companions, or memorable moments…") })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -888,7 +892,7 @@ private fun JournalScreen(modifier: Modifier, history: List<RideRecord>, refresh
                 }
             }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("SHARE JOURNAL") }
             Button(onClick = {
-                RideStore.updateJournal(context, selected!!.id, title, place, note, tagsText.split(","), photos)
+                RideStore.updateJournal(context, selected!!.id, title, place, note, tagsText.split(","), photos, weather, roadCondition)
                 refresh()
                 selected = null
             }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("SAVE JOURNAL") }
